@@ -193,14 +193,16 @@ struct WindowRow {
     last_date: String,
 }
 
-#[worker::send]
-pub async fn list(
-    State(s): State<AppState>,
-    Query(params): Query<ListParams>,
-) -> Result<Json<Vec<HabitWithStreak>>, AppError> {
-    let today = today(&s.tz)?;
+type WithMarks = (
+    Vec<Habit>,
+    HashMap<String, Marks>,
+    HashMap<String, LastMark>,
+);
+
+/// Los hábitos (activos, o todos con `archived` = 1) con sus marcas de la ventana, ampliada
+/// para los que tienen la racha en el borde (ADR 0007), y la última marca de cada uno.
+async fn with_marks(s: &AppState, archived: i32, today: NaiveDate) -> Result<WithMarks, AppError> {
     let from = history_window_start(today);
-    let archived = i32::from(params.include_archived);
     let res =
         s.db.batch(vec![
             query!(
@@ -246,10 +248,31 @@ pub async fn list(
         }
     }
     if !at_edge.is_empty() {
-        let full = read_full_marks(&s, "GET /habits: ampliación", &at_edge).await?;
+        let full = read_full_marks(s, "GET /habits: ampliación", &at_edge).await?;
         marks.extend(full);
     }
+    Ok((habits, marks, last_marks))
+}
 
+/// La racha actual más alta entre los hábitos activos (v1: `_max_current_streak`).
+pub(crate) async fn max_current_streak(s: &AppState, today: NaiveDate) -> Result<u32, AppError> {
+    let (habits, marks, _) = with_marks(s, 0, today).await?;
+    let empty = Marks::new();
+    habits.iter().try_fold(0, |best, h| {
+        let m = marks.get(&h.id).unwrap_or(&empty);
+        Ok(best.max(current_streak(h.cadence()?, m, today)))
+    })
+}
+
+#[worker::send]
+pub async fn list(
+    State(s): State<AppState>,
+    Query(params): Query<ListParams>,
+) -> Result<Json<Vec<HabitWithStreak>>, AppError> {
+    let today = today(&s.tz)?;
+    let (habits, marks, mut last_marks) =
+        with_marks(&s, i32::from(params.include_archived), today).await?;
+    let empty = Marks::new();
     habits
         .into_iter()
         .map(|habit| {

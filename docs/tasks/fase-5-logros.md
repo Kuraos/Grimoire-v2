@@ -148,3 +148,11 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   Las 34 claves de `0003` están en `PROGRESS` (15), `NO_METRIC` (3) o `NOT_PORTED` (16); un logro
   nuevo sin decidir rompe `every_catalog_key_is_decided`. Las dos listas son `#[cfg(test)]`: el
   código de producción solo necesita `PROGRESS`, y todo lo que no está ahí da 0.
+- **5.1.3** (2026-11-16). `GET /achievements` en `worker/src/achievements.rs`: catálogo (`ORDER BY
+  rowid`) y conteos en un `batch`; `max_streak` con `habits::max_current_streak`, que sale de
+  extraer de `GET /habits` la carga de hábitos con marcas (`with_marks`, misma ventana y misma
+  ampliación del ADR 0007). Así `GET /achievements` hace dos viajes a D1: el `batch` y la carga
+  de hábitos (más la ampliación si algún hábito está en el borde). Las marcas de hábitos
+  archivados cuentan para `first_blood` (v1: `COUNT(HabitLog.id)` sin filtro); las categorías,
+  solo de los activos. En local (D1 de desarrollo): 34 logros, progreso coherente con racha 1 y
+  nivel 1, y 401 sin token. Tests: 47 del worker y 100 del dominio.

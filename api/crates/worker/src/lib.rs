@@ -11,6 +11,7 @@ use tower_service::Service;
 use worker::js_sys::{self, Object, Reflect};
 use worker::{D1Database, D1Result, Env, HttpRequest, console_error, console_log, event};
 
+mod achievements;
 mod auth;
 mod categories;
 mod diary;
@@ -101,6 +102,7 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
             .route("/diary/search", get(diary::search))
             .route("/diary/conflicts/{id}", delete(diary::discard_conflict))
             .route("/diary/{date}", get(diary::day).put(diary::save))
+            .route("/achievements", get(achievements::list))
             .route("/user", get(user::read))
             .with_state(state);
         router.into_service().call(req).await?
