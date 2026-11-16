@@ -254,7 +254,6 @@ export interface Checkin {
 export type Tier = "common" | "rare" | "epic" | "legendary";
 
 export interface Achievement {
-  id: number;
   key: string;
   name: string;
   description: string;

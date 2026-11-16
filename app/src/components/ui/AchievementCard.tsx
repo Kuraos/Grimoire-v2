@@ -103,10 +103,12 @@ export function AchievementCard({ a }: { a: Achievement }) {
       className="block w-full text-left [perspective:900px]"
     >
       {reduced ? (
-        <div className="grid">{flipped ? back : front}</div>
+        <div className="grid h-full">{flipped ? back : front}</div>
       ) : (
         <motion.div
-          className="grid"
+          // h-full: un <button> centra su contenido; sin esto, en una fila con una vecina más
+          // alta la cara quedaba a media altura y la rejilla se veía escalonada
+          className="grid h-full"
           style={{ transformStyle: "preserve-3d" }}
           animate={{ rotateY: flipped ? 180 : 0 }}
           transition={{ type: "spring", stiffness: 160, damping: 18 }}

@@ -156,3 +156,9 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   archivados cuentan para `first_blood` (v1: `COUNT(HabitLog.id)` sin filtro); las categorías,
   solo de los activos. En local (D1 de desarrollo): 34 logros, progreso coherente con racha 1 y
   nivel 1, y 401 sin token. Tests: 47 del worker y 100 del dominio.
+- **5.1.4** (2026-11-16). `pages/Achievements.tsx` en `/logros`, con la query `['achievements']`
+  persistida (`PERSISTED_QUERIES`). `Achievement.id` sale del tipo: el endpoint identifica por
+  `key`. `AchievementCard` gana `h-full` en la cara: el `<button>` centraba su contenido y, en una
+  fila con una vecina más alta, la rejilla se veía escalonada. Capturas en `docs/capturas/fase-5-logros-*`
+  con la D1 local: 2/34, reparto 0/6 · 0/7 · 1/12 · 1/9 y «El más cercano» Ascenso al 20 % (nivel 1,
+  meta 5). Tests: 222 de la app (2 nuevos: `byTier` y la página).
