@@ -107,3 +107,23 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
 ---
 
 ## Hallazgos
+
+- **5.2.1 y 5.2.2** (2026-11-16). Casos de la v1, como tests de `domain/tests/stats.rs`:
+
+  | Caso | Entrada | Salida |
+  |---|---|---|
+  | `Period::parse` | `week`/`month`/`year` · `SIGLO` | el periodo · `None` (422) |
+  | `period_start` (hoy 2026-11-16) | semana/mes/año | 11-10 / 10-18 / 2025-11-17 |
+  | L–V creado hace 60 días | cualquier ventana de 7 días (fin dom, mié, sáb) | 5 |
+  | 2×/semana | lun–dom · mié–mar | 2 · 4 |
+  | diario creado el jueves | lun–dom | 4 |
+  | creado tras el periodo | — | 0 |
+  | L–V creado el sábado | lun–dom | 0 |
+  | 3×/semana creado el domingo | lun–dom | 3 (la meta entera, como la v1) |
+  | `fill_days` | 2 días con XP en una semana · un año vacío | 7 filas con ceros · 365 |
+  | `rate` | 0/0 · 2/3 · 5/4 | 0 · 66,7 · 100 |
+
+  `scheduled_occasions` no reutiliza `habits::total_units`: esa tiene piso de 1 (un L–V creado
+  el sábado pediría 1 el fin de semana) y cuenta semanas sin multiplicar por la meta. `rate`
+  reutiliza `completion_rate` (mitades al par, como `round` de Python, y tope en 100) y da 0 sin
+  ocasiones. Filas 52 y 53 en `caracterizacion-v1.md`. Tests: 108 del dominio (8 nuevos).

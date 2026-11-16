@@ -228,6 +228,8 @@ ADR 0005, y las que dicen su fecha.
 | 49 | Acceso | Sin autenticación (`127.0.0.1`) | Un bearer por dispositivo (teléfono, tablet, PC) en toda ruta de la API salvo `/health`, comparado en el worker sin D1 y revocable uno a uno; un 401 pide el token de nuevo | Invariante 6 de `AGENTS.md`; decisión C del plan. |
 | 50 | `PATCH /user` | Renombra y guarda `obsidian_vault_path` | No existe | Hasta Ajustes. La ruta del vault no tiene uso (fila 41). |
 | 51 | Empates de prioridad en las tareas prioritarias del Inicio | Orden de creación (la consulta no tiene `ORDER BY` y `sorted` es estable) | Orden del tablero (`rank`, y `id` si empatan): `GET /tasks` viene así y `sortTasks` es estable | Es el orden que Johan eligió al arrastrar, y el Inicio coincide con Tareas. Decidido por Johan el 2026-11-15. |
+| 52 | Numerador de «hábitos cumplidos» en `GET /stats` | Marcas de todos los hábitos, archivados incluidos; el denominador, solo activos: la tasa puede pasar de 100 % | Marcas de hábitos activos, y la tasa con tope en 100 (`stats::rate`) | Numerador y denominador sobre los mismos hábitos. Decidido por Johan el 2026-11-16 (fase-5-estadisticas.md, decisión 4). |
+| 53 | Energía y ánimo en `GET /stats` | `avg_energy`, `avg_mood` y `mood_energy` | No están; el panel muestra solo el XP | La v2 no tiene check-ins todavía (decisión 1). Vuelven cuando se porten. |
 
 ## Hallazgos
 
