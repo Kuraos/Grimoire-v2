@@ -66,19 +66,26 @@ pub struct Habit {
 
 impl Habit {
     fn cadence(&self) -> Result<Cadence, AppError> {
-        // sin el id: los logs llevan métricas, no datos
-        let corrupt = |what| AppError::Internal(format!("hábito con {what} inválido"));
-        Ok(match self.frequency.as_str() {
-            "weekly" => Cadence::Weekly {
-                target: WeeklyTarget::new(self.target_per_week)
-                    .map_err(|_| corrupt("target_per_week"))?,
-            },
-            _ => Cadence::Daily {
-                days: WeekdaySet::parse(self.days.as_deref().unwrap_or(""))
-                    .map_err(|_| corrupt("days"))?,
-            },
-        })
+        cadence_of(&self.frequency, self.days.as_deref(), self.target_per_week)
     }
+}
+
+/// Cadencia a partir de las columnas de `habits`.
+pub(crate) fn cadence_of(
+    frequency: &str,
+    days: Option<&str>,
+    target_per_week: u8,
+) -> Result<Cadence, AppError> {
+    // sin el id: los logs llevan métricas, no datos
+    let corrupt = |what| AppError::Internal(format!("hábito con {what} inválido"));
+    Ok(match frequency {
+        "weekly" => Cadence::Weekly {
+            target: WeeklyTarget::new(target_per_week).map_err(|_| corrupt("target_per_week"))?,
+        },
+        _ => Cadence::Daily {
+            days: WeekdaySet::parse(days.unwrap_or("")).map_err(|_| corrupt("days"))?,
+        },
+    })
 }
 
 #[derive(Deserialize)]

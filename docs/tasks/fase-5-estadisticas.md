@@ -127,3 +127,15 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   el sábado pediría 1 el fin de semana) y cuenta semanas sin multiplicar por la meta. `rate`
   reutiliza `completion_rate` (mitades al par, como `round` de Python, y tope en 100) y da 0 sin
   ocasiones. Filas 52 y 53 en `caracterizacion-v1.md`. Tests: 108 del dominio (8 nuevos).
+- **5.2.3** (2026-11-16). `GET /stats` en `worker/src/stats.rs`: un solo viaje a D1 (`batch` de 7
+  sentencias), sin cargar marcas. El día local del XP sale en SQL con `date(created_at, '-5
+  hours')` y el rango `[inicio 05:00Z, fin+1 05:00Z)`. El diario lo hace por fila con `Intl`,
+  pero eso, para un año de XP, son miles de llamadas. La cadencia se lee con
+  `habits::cadence_of`, extraída de `Habit::cadence`, y el día de creación con `local_date_of`
+  (una llamada por hábito activo). Las horas por proyecto redondean como `rate`, con mitades al
+  par. En local, con un token desechable: los tres periodos responden, `SIGLO` da 422 y sin token
+  401. `xp_by_day` tiene 7/30/365 filas que suman `xp_total`. Ocasiones y marcas recalculadas
+  aparte en Python sobre la D1 local, iguales a la API: 2/134 (1,5 %), 121/447 (27,1 %) y
+  3015/3460 (87,1 %). Tests: 52 del worker (5 nuevos: borde de medianoche local, categorías con
+  archivados, marcas solo de activos, pomodoro/tareas/proyectos y redondeo de horas) y 108 del
+  dominio.
