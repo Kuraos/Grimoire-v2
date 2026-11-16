@@ -54,7 +54,7 @@ punta (dominio, API, UI adaptada) antes de abrir el siguiente.
 
 ## Fase 5: el resto de módulos
 
-Orden, de los chicos a los grandes: ~~Logros~~ (5.1, 2026-11-16) → Estadísticas → Ajustes →
+Orden, de los chicos a los grandes: ~~Logros~~ (5.1, 2026-11-16) → ~~Estadísticas~~ (5.2, 2026-11-16) → Ajustes →
 Revisión semanal → Misiones → Calendario → Entrenamiento → Erario.
 
 Sin orden decidido, después: check-ins, etiquetas, widgets en Kotlin, temporizador de Pomodoro a

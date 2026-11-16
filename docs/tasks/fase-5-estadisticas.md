@@ -152,3 +152,13 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   media» bajo el mapa de 12 meses es la tasa del periodo elegido, no la de 12 meses. El test de la
   página mockea `@number-flow/react`, porque happy-dom no actualiza su custom element. Tests: 224
   de la app (2 nuevos).
+- **5.2.5** (2026-11-16). Desplegado con el «sí» de Johan: versión `70dbd9ea` (sin migraciones
+  pendientes). **CPU** con `wrangler tail`, D1 de producción con el bench (21 hábitos):
+  `GET /stats?period=year` dio 5, 5, 4, 7, 8 y 11 ms (mediana 6), y `period=week` 4, 7, 6, 8 y
+  un pico de 28 ms. Cabe en los 10 ms. Los picos son de la misma clase que los de la fase 0 y
+  `/habits`, a vigilar como errores 1102 (`ROADMAP.md`). **Tablet (SM-P620):** release con la
+  huella `e744e9a0…8bf8cc9`, `install -r`. Semana: 265 XP · 10 · 6,9 % · 4 tareas. Año: 1354 XP,
+  igual al XP total del usuario que muestra el Inicio, y 3042 · 87 %. Las horas por proyecto son
+  de siempre: «Hfjsjs» tiene barra aunque la semana marque 0 m de foco, como en la v1. El título
+  cabe a 44 px en la tablet horizontal. **Pendiente: el teléfono** (no estaba conectado), junto
+  con el release de Logros.
