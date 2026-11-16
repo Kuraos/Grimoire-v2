@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { IconHexagon, IconHeartFilled, IconHeart, IconPencil, IconCheck, IconSettings } from "@tabler/icons-react";
 import { romanDate } from "../../utils";
+import { MAX_NAME_CHARS } from "../../api/user";
 import type { User } from "../../types";
 
 const MAX_LIVES = 3;
 
-// TODO(fase-N): renombrar: la API nueva todavía no tiene PATCH /user. Sin `onRename` no hay lápiz.
-// TODO(fase-N): SettingsModal no se portó (Tauri, backups, vault); se rehace después.
 export function TopBar({ user, onRename, onOpenSettings }: {
   user: User | null; onRename?: (name: string) => Promise<void>; onOpenSettings: () => void;
 }) {
@@ -34,7 +33,7 @@ export function TopBar({ user, onRename, onOpenSettings }: {
         editing ? (
           <span className="ml-3 flex items-center gap-1">
             <input
-              autoFocus value={name} onChange={(e) => setName(e.target.value)}
+              autoFocus value={name} maxLength={MAX_NAME_CHARS} onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
               className="w-32 rounded border border-[var(--border-accent)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs text-[var(--text-primary)] outline-none"
             />

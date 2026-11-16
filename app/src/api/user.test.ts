@@ -38,3 +38,18 @@ test('los toasts dicen si son provisionales y no pintan de oro lo perdido', () =
   expect(regained.body).toContain('Provisional')
   expect(regained.variant).toBeUndefined()
 })
+
+import { applyUserQueue, userRequests } from './user'
+import type { ApiRequest } from './client'
+
+const rename = (name: string, status: 'pending' | 'success' | 'error' | 'idle' = 'pending') =>
+  ({ request: userRequests.rename(name) as ApiRequest, status })
+
+test('la renombrada en cola se ve antes de subir; la última manda y la rechazada no', () => {
+  const user = { name: 'Grimoirista', xp: 10 }
+  expect(applyUserQueue(user, [])).toBe(user)
+  expect(applyUserQueue(user, [rename('Escriba'), rename('Errante', 'success')])).toEqual({ name: 'Errante', xp: 10 })
+  expect(applyUserQueue(user, [rename('Escriba', 'error')])).toBe(user)
+  expect(applyUserQueue(null, [rename('Escriba')])).toBeNull()
+  expect(userRequests.rename('Escriba')).toMatchObject({ method: 'PATCH', path: '/user', body: { name: 'Escriba' } })
+})

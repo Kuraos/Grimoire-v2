@@ -1,8 +1,8 @@
 import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
 } from "react";
-import { onApiError, onSyncResults } from "./api/queryClient";
-import { eventToast, summarizeResults, syncedSummary, unseenEvents, useUser } from "./api/user";
+import { onApiError, onSyncResults, useQueue } from "./api/queryClient";
+import { applyUserQueue, eventToast, summarizeResults, syncedSummary, unseenEvents, useUser } from "./api/user";
 import { playLevelUp } from "./sounds";
 import { burstFromLastPress } from "./burst";
 import type { LevelUp, Toast, User } from "./types";
@@ -31,7 +31,8 @@ function readShownEvents(): string[] {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const user = useUser().data ?? null;
+  // con la renombrada en cola encima: el nombre nuevo se ve antes de subir
+  const user = applyUserQueue(useUser().data ?? null, useQueue());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [levelUp, setLevelUp] = useState<LevelUp | null>(null);
 

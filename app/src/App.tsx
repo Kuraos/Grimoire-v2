@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import { App as CapApp } from "@capacitor/app";
@@ -17,6 +17,8 @@ import Pomodoro from "./pages/Pomodoro";
 import Diary from "./pages/Diary";
 import Achievements from "./pages/Achievements";
 import Stats from "./pages/Stats";
+import { SettingsModal } from "./components/layout/SettingsModal";
+import { userActions } from "./api/user";
 import Home from "./pages/Home";
 import { SyncNoticeHost } from "./syncNotice";
 import { usePomodoroClock, usePomodoroCtx, type PomodoroState } from "./pomodoro-context";
@@ -34,9 +36,6 @@ function viewEnter() {
     show: { opacity: 1, transition: { duration: t.state, staggerChildren: 0.04 } },
   };
 }
-
-// TODO(fase-N): Ajustes se rehace (SettingsModal de la v1 no se portó).
-const abrirAjustes = () => {};
 
 /** Vista que todavía no se porta: deja la ruta navegable. */
 function Pendiente({ titulo }: { titulo: string }) {
@@ -63,6 +62,8 @@ export default function App() {
   const desktop = useIsDesktop();
   const { user, toasts, dismissToast, levelUp, dismissLevelUp } = useApp();
   const pomo = usePomodoroCtx();
+  const [ajustes, setAjustes] = useState(false);
+  const abrirAjustes = () => setAjustes(true);
 
   // Atrás de Android: primero cierra la hoja o el modal abierto, después navega.
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function App() {
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* El borde superior (barra de estado, cámara) se pinta del color del cromo */}
         <div style={{ paddingTop: "env(safe-area-inset-top)", background: "var(--gr-chrome)" }}>
-          <TopBar user={user} onOpenSettings={abrirAjustes} />
+          <TopBar user={user} onRename={async (name) => userActions.rename(name)} onOpenSettings={abrirAjustes} />
           <SyncNoticeHost />
         </div>
         <main className="flex-1 overflow-y-auto p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4">
@@ -130,6 +131,7 @@ export default function App() {
       {desktop && pomo && <CommandPalette pomo={pomo} />}
       <ToastAchievement toasts={toasts} dismissToast={dismissToast} />
       <LevelUpOverlay levelUp={levelUp} dismissLevelUp={dismissLevelUp} />
+      {ajustes && <SettingsModal onClose={() => setAjustes(false)} />}
       <ConfirmHost />
     </div>
   );

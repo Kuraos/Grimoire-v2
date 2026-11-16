@@ -1,9 +1,36 @@
 import { useQuery } from '@tanstack/react-query'
 import type { CompleteOut, Toast, UnlockedAchievement, User, UserEvent } from '../types'
-import { get } from './client'
-import type { SyncResult } from './queryClient'
+import { get, type ApiRequest } from './client'
+import { enqueue, type QueueEntry, type SyncResult } from './queryClient'
 
 export const useUser = () => useQuery({ queryKey: ['user'], queryFn: () => get<User>('/user') })
+
+/** Tope del nombre: el mismo de `user::normalize_name` en el servidor (fase-5-ajustes.md, decisión B). */
+export const MAX_NAME_CHARS = 40
+
+export const userRequests = {
+  rename: (name: string): ApiRequest => ({ method: 'PATCH', path: '/user', body: { name }, label: 'Renombrar' }),
+}
+
+/** Por la cola, como toda escritura (ADR 0008): se puede renombrar sin señal. */
+export const userActions = {
+  rename: (name: string) => enqueue(userRequests.rename(name.trim())),
+}
+
+/** El nombre de la última renombrada que la cola todavía no ve reflejada en `GET /user`. */
+export function applyUserQueue<T extends { name: string }>(
+  user: T | null,
+  entries: Pick<QueueEntry, 'request' | 'status'>[],
+): T | null {
+  if (!user) return user
+  let name = user.name
+  for (const { request: r, status } of entries) {
+    if ((status === 'pending' || status === 'success') && r.method === 'PATCH' && r.path === '/user') {
+      name = (r.body as { name: string }).name
+    }
+  }
+  return name === user.name ? user : { ...user, name }
+}
 
 const eventKey = (e: UserEvent) => `${e.day}:${e.kind}`
 

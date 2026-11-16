@@ -82,3 +82,16 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas del moda
   `curl` desde Git Bash: manda la «Ñ» en otra codificación y el servidor responde 422 «invalid
   unicode»; las pruebas con UTF-8 se hicieron desde Python. Fila 54 en `caracterizacion-v1.md`.
   Tests: 111 del dominio (3 nuevos) y 53 del worker (1 nuevo).
+- **5.3.2** (2026-11-16). `components/layout/SettingsModal.tsx` se abre desde el engranaje de la
+  `TopBar` y desde «Más → Ajustes». Tiene nombre, movimiento y respaldo (solo texto, decisión A).
+  **Desviaciones del plan:** (1) el nombre también se edita en el modal, porque en el teléfono la
+  `TopBar` no lo muestra y no habría dónde renombrar; (2) **sin la línea de versión
+  (decisión C)**: `versionName` de Android es «1.0» y nunca se ha subido, así que siempre diría lo
+  mismo. Vuelve si se empieza a versionar la APK. Renombrar va por la cola
+  (`userActions.rename`), y `applyUserQueue` muestra el nombre nuevo antes de que suba. Los
+  inputs limitan a 40 caracteres, como el servidor. Salen los `TODO(fase-N)` de Ajustes y de
+  renombrar. Con la D1 local en la tablet: «  Escriba Ñandú  » con Enter cierra el modal, la
+  `TopBar` dice «Escriba Ñandú · Iniciado» y `GET /user` devuelve lo mismo. Luego se devolvió a
+  «Grimoirista». El test del modal pone `MotionGlobalConfig.skipAnimations`: sin eso, happy-dom
+  cancela la animación del `Modal` al desmontar y Motion lo reporta como `AbortError`. Capturas en
+  `docs/capturas/fase-5-ajustes-*` (en el teléfono, hoja inferior). Tests: 228 de la app (4 nuevos).
