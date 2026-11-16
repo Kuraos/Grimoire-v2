@@ -140,15 +140,22 @@
    ------------------------------------------------------------------------- */
 
 /* Rúbrica: título de vista. El techo de la escala. */
+/* 34px en teléfono y 44px desde lg: a 44px una palabra de 12 letras («ESTADÍSTICAS», 343px)
+   no cabe en los 285px de la cabecera de 393px (DESIGN_SYSTEM.md, escala). */
 .gr-title-module {
   font-family: var(--gr-font-display);
-  font-size: 44px;
+  font-size: 34px;
   line-height: 1.02;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--gr-ink-bright);
   text-wrap: balance;
+}
+@media (min-width: 1024px) {
+  .gr-title-module {
+    font-size: 44px;
+  }
 }
 
 /* Rótulo: título de card. Se encoge para que el contenido pese más que su

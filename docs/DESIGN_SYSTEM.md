@@ -146,6 +146,10 @@ xl   24px   iluminación (Cinzel)
 3xl  44px   rúbrica (título de vista, Cinzel, uppercase, tracking 0.05em)
 ```
 
+En teléfono la rúbrica baja a 34px (el tamaño de la cifra) y vuelve a 44px desde `lg:`: a 44px una
+palabra larga no cabe en la cabecera de 393px («ESTADÍSTICAS» mide 343px y hay 285). Es la segunda
+desviación permitida de la escala, junto a la de los inputs. Decidido por Johan el 2026-11-16.
+
 La cifra (34px) no es un peldaño suelto: es el rol `.gr-figure`, que además fija
 `tabular-nums`. La cifra del temporizador en la esfera mide 44px, como la rúbrica.
 

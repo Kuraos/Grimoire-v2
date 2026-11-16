@@ -322,8 +322,12 @@ export interface DaySummary {
   xp_earned: number;
 }
 
+export type StatsPeriod = "week" | "month" | "year";
+
+/** `GET /stats`. Las rachas y el heatmap salen de `/habits` y `/habits/heatmap`; energía y ánimo,
+ *  cuando se porten los check-ins (fase-5-estadisticas.md, decisiones 1 y 2). */
 export interface Stats {
-  period: string;
+  period: StatsPeriod;
   xp_total: number;
   xp_by_day: { date: string; xp: number }[];
   habits_completed: number;
@@ -332,13 +336,8 @@ export interface Stats {
   pomodoro_sessions: number;
   pomodoro_minutes_total: number;
   tasks_closed: number;
-  avg_energy: number | null;
-  avg_mood: number | null;
   xp_by_category: { category: string; xp: number }[];
-  mood_energy: { date: string; energy: number; mood: number; xp: number }[];
-  top_streaks: { name: string; color: string; frequency: string; streak: number }[];
   hours_by_project: { project: string; color: string; hours: number }[];
-  heatmap: { date: string; count: number }[];
 }
 
 /* ---- Erario. Todo importe es un entero en unidades menores; ver utils.ts. ---- */

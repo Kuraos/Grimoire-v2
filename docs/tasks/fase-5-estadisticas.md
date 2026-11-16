@@ -139,3 +139,16 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   3015/3460 (87,1 %). Tests: 52 del worker (5 nuevos: borde de medianoche local, categorías con
   archivados, marcas solo de activos, pomodoro/tareas/proyectos y redondeo de horas) y 108 del
   dominio.
+- **5.2.4** (2026-11-16). `pages/Stats.tsx` en `/estadisticas`, con la query `['stats', period]`
+  persistida. Rachas vivas (`liveStreaks`) desde `['habits','list',false]`, mapa y «Marcas en 12
+  meses» desde `['habits','heatmap']`. Colores del radar, del catálogo de categorías. El panel de
+  energía muestra «Energía y ánimo llegan con los check-ins.» y no duplica el XP diario, que ya
+  está en la rúbrica. **Rúbrica a 34 px en el teléfono** (decidido por Johan, anotado en
+  `DESIGN_SYSTEM.md`): a 44 px «ESTADÍSTICAS» mide 343 px y la cabecera de 393 px deja 285. A
+  34 px son 265 px. Con 44 px tampoco caben «Calendario» (328 px), ni «Entrenamiento» (437; a 34
+  px, 337), que se decide en su fase. Las capturas de `docs/capturas/fase-5-estadisticas-*` (D1
+  local) cuadran con el `curl` de la 5.2.3: semana 40 XP · 2 · 1,5 %, y año 681 XP · 3015 ·
+  87,1 %. El radar muestra «Otro» con 491 de 681 XP. Heredado de la v1, sin cambiar: «Constancia
+  media» bajo el mapa de 12 meses es la tasa del periodo elegido, no la de 12 meses. El test de la
+  página mockea `@number-flow/react`, porque happy-dom no actualiza su custom element. Tests: 224
+  de la app (2 nuevos).

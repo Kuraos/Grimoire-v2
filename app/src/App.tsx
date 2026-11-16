@@ -16,6 +16,7 @@ import Tasks from "./pages/Tasks";
 import Pomodoro from "./pages/Pomodoro";
 import Diary from "./pages/Diary";
 import Achievements from "./pages/Achievements";
+import Stats from "./pages/Stats";
 import Home from "./pages/Home";
 import { SyncNoticeHost } from "./syncNotice";
 import { usePomodoroClock, usePomodoroCtx, type PomodoroState } from "./pomodoro-context";
@@ -47,7 +48,7 @@ function Pendiente({ titulo }: { titulo: string }) {
 const PENDIENTES: [string, string][] = [
   ["/calendario", "Calendario"],
   ["/entrenamiento", "Entrenamiento"], ["/erario", "Erario"],
-  ["/estadisticas", "Estadísticas"], ["/revision", "Revisión semanal"],
+  ["/revision", "Revisión semanal"],
 ];
 
 /** La isla muestra el tiempo: lee el reloj aquí dentro, para que el segundo redibuje la isla y no
@@ -116,6 +117,7 @@ export default function App() {
                 <Route path="/pomodoro" element={<Pomodoro />} />
                 <Route path="/diario" element={<Diary />} />
                 <Route path="/logros" element={<Achievements />} />
+                <Route path="/estadisticas" element={<Stats />} />
               </Routes>
             </motion.div>
           </ErrorBoundary>
