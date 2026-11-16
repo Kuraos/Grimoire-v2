@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
 use chrono::{Days, NaiveDate};
 use grimoire_domain::cadence::WeekdaySet;
 use grimoire_domain::habits::Marks;
@@ -12,12 +13,13 @@ use grimoire_domain::lives::{
     DailyHabit, DayEvent, Outcome, SCAN_WINDOW_DAYS, evaluate_days, provisional_range,
     settle_range, settle_through,
 };
+use grimoire_domain::user::{InvalidName, MAX_NAME_CHARS, normalize_name};
 use grimoire_domain::xp::level_progress;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use worker::query;
 
-use crate::habits::{marks_by_habit, parse_date};
+use crate::habits::{body, marks_by_habit, parse_date};
 use crate::{AppError, AppState, local_date_of, log_d1, now_utc, today};
 
 // Asentar es una escritura concurrente: teléfono y tablet pueden abrir a la vez. Las
@@ -267,12 +269,39 @@ pub async fn read(State(s): State<AppState>) -> Result<Json<UserOut>, AppError> 
     ))
 }
 
+// ---------- PATCH /user ----------
+
+/// ?1 nombre. Hay un solo usuario.
+const RENAME: &str = "UPDATE users SET name = ?1";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserPatch {
+    name: String,
+}
+
+/// Renombra y devuelve lo mismo que `GET /user` (fase-5-ajustes.md, decisión B).
+#[worker::send]
+pub async fn rename(
+    State(s): State<AppState>,
+    json: Result<Json<UserPatch>, JsonRejection>,
+) -> Result<Json<UserOut>, AppError> {
+    let name = normalize_name(&body(json)?.name).map_err(|e| {
+        AppError::Invalid(match e {
+            InvalidName::Empty => "El nombre no puede estar vacío".into(),
+            InvalidName::TooLong => format!("El nombre pasa de {MAX_NAME_CHARS} caracteres"),
+        })
+    })?;
+    s.db.batch(vec![query!(&s.db, RENAME, name)?]).await?;
+    read(State(s)).await
+}
+
 #[cfg(test)]
 mod tests {
     //! Las sentencias reales de asentar, contra SQLite (D1 es SQLite). Simula dos
     //! requests que leyeron el mismo estado y escriben uno tras otro: la vida o la
     //! penalización se cobran una sola vez.
-    use super::{SETTLE_PENALTY, SETTLE_USER};
+    use super::{RENAME, SETTLE_PENALTY, SETTLE_USER};
     use rusqlite::{Connection, OptionalExtension, params};
 
     const USER: &str = "00000000-0000-7000-8000-000000000001";
@@ -382,5 +411,17 @@ mod tests {
         let mut c = db(0, 0, Some("2026-03-01"));
         assert!(settle(&mut c, "a", Some("2026-03-01"), 0, 15, "2026-03-02"));
         assert_eq!(state(&c), (0, 0, "2026-03-02".into(), 0, 0));
+    }
+
+    #[test]
+    fn rename_changes_only_the_name() {
+        let c = db(120, 2, None);
+        c.execute(RENAME, ["Escriba Errante"]).unwrap();
+        let (name, xp, lives): (String, i64, i64) = c
+            .query_row("SELECT name, xp, lives FROM users", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((name.as_str(), xp, lives), ("Escriba Errante", 120, 2));
     }
 }

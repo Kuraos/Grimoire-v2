@@ -72,3 +72,13 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas del moda
 ---
 
 ## Hallazgos
+
+- **5.3.1** (2026-11-16). `domain::user::normalize_name` y `PATCH /user` en `worker/src/user.rs`.
+  La respuesta es la de `GET /user` (`rename` llama a `read` después de escribir), así que
+  también asienta los días pendientes, como cualquier lectura del usuario. El cuerpo lleva
+  `deny_unknown_fields`: sin `name`, o con otra clave, 422. En local con un token desechable:
+  «  Escriba Ñandú  » se guarda recortado, con la «Ñ» intacta, y `GET /user` lo devuelve igual.
+  Solo espacios da 422, 40 «Ñ» (80 bytes) dan 200, 41 dan 422 y sin token 401. Ojo al probar con
+  `curl` desde Git Bash: manda la «Ñ» en otra codificación y el servidor responde 422 «invalid
+  unicode»; las pruebas con UTF-8 se hicieron desde Python. Fila 54 en `caracterizacion-v1.md`.
+  Tests: 111 del dominio (3 nuevos) y 53 del worker (1 nuevo).

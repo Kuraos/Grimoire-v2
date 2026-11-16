@@ -105,7 +105,7 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
             .route("/diary/{date}", get(diary::day).put(diary::save))
             .route("/achievements", get(achievements::list))
             .route("/stats", get(stats::stats))
-            .route("/user", get(user::read))
+            .route("/user", get(user::read).patch(user::rename))
             .with_state(state);
         router.into_service().call(req).await?
     };

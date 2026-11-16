@@ -8,4 +8,5 @@ pub mod lives;
 pub mod pomodoro;
 pub mod stats;
 pub mod tasks;
+pub mod user;
 pub mod xp;

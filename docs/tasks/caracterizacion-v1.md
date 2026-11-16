@@ -226,10 +226,11 @@ ADR 0005, y las que dicen su fecha.
 | 47 | Minicalendario del Inicio | Eventos y días con hábitos; lleva al calendario | No está | Calendario es fase 5+. Tampoco la versión con solo los días de hábitos. |
 | 48 | Aviso sin conexión | Franja global bajo `TopBar`: «Sin conexión con el servidor — reintentando…» | Aviso global pequeño: «sin conexión · N pendientes», o «N pendientes» con red y la cola sin subir | La v2 funciona sin conexión: el aviso dice cuánto falta por subir. |
 | 49 | Acceso | Sin autenticación (`127.0.0.1`) | Un bearer por dispositivo (teléfono, tablet, PC) en toda ruta de la API salvo `/health`, comparado en el worker sin D1 y revocable uno a uno; un 401 pide el token de nuevo | Invariante 6 de `AGENTS.md`; decisión C del plan. |
-| 50 | `PATCH /user` | Renombra y guarda `obsidian_vault_path` | No existe | Hasta Ajustes. La ruta del vault no tiene uso (fila 41). |
+| 50 | `PATCH /user` | Renombra y guarda `obsidian_vault_path` | Solo `name` desde la 5.3 (fila 54); otra clave, 422 | La ruta del vault no tiene uso (fila 41). |
 | 51 | Empates de prioridad en las tareas prioritarias del Inicio | Orden de creación (la consulta no tiene `ORDER BY` y `sorted` es estable) | Orden del tablero (`rank`, y `id` si empatan): `GET /tasks` viene así y `sortTasks` es estable | Es el orden que Johan eligió al arrastrar, y el Inicio coincide con Tareas. Decidido por Johan el 2026-11-15. |
 | 52 | Numerador de «hábitos cumplidos» en `GET /stats` | Marcas de todos los hábitos, archivados incluidos; el denominador, solo activos: la tasa puede pasar de 100 % | Marcas de hábitos activos, y la tasa con tope en 100 (`stats::rate`) | Numerador y denominador sobre los mismos hábitos. Decidido por Johan el 2026-11-16 (fase-5-estadisticas.md, decisión 4). |
 | 53 | Energía y ánimo en `GET /stats` | `avg_energy`, `avg_mood` y `mood_energy` | No están; el panel muestra solo el XP | La v2 no tiene check-ins todavía (decisión 1). Vuelven cuando se porten. |
+| 54 | Nombre en `PATCH /user` | Recortado; vacío o solo espacios se ignora con 200; sin tope | Recortado; vacío o de más de 40 caracteres (contados en `char`), 422 (`user::normalize_name`) | Un 200 que no hace nada esconde el error. Decidido por Johan el 2026-11-16 (fase-5-ajustes.md, decisión B). |
 
 ## Hallazgos
 
