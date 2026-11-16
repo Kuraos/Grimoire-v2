@@ -14,10 +14,12 @@ solo arreglos de bugs mientras siga en uso. Cualquier idea nueva se anota aquí,
 | 1 | Port del sistema visual y navegación adaptada | `docs/tasks/fase-1-port-ui.md` + navegación con capturas |
 | 2 | **Mínimo para dejar la v1** (abajo), módulo por módulo | Cada módulo pasa sus tests de caracterización y tiene capturas |
 | 3 | Respaldo y ensayo de restauración (ADR 0006) | Un dump restaurado y verificado |
+| 5 | El resto de módulos, **antes** del cambio (abajo) | Cada módulo con su plan en `docs/tasks/fase-5-*.md` terminado |
 | 4 | **Cambio**: migración de los datos reales y v1 a solo lectura | Conteos y totales verificados contra la v1 |
-| 5+ | El resto de módulos, con la v2 ya en uso | — |
 
-La fase 3 puede ir en paralelo con la 2, pero **la 4 no empieza sin la 3**.
+La fase 3 puede ir en paralelo con la 2, pero **la 4 no empieza sin la 3**. Desde el 2026-11-16 la
+5 va antes que la 4 (decisión de Johan): cada módulo crea sus tablas, así que la migración tiene
+destino para todos los datos de la v1.
 
 Pasos del día de la migración (fase 4):
 
@@ -50,14 +52,14 @@ Lo que tiene que funcionar en la v2, en el teléfono, la tablet y el PC, antes d
 Orden dentro de la fase 2: Hábitos → Tareas → Pomodoro → Diario. Cada uno de punta a
 punta (dominio, API, UI adaptada) antes de abrir el siguiente.
 
-## Después del cambio (fase 5+)
+## Fase 5: el resto de módulos
 
-Sin orden decidido: check-ins, calendario, Erario, entrenamiento, estadísticas, logros,
-misiones, revisión semanal, etiquetas, widgets en Kotlin,
-temporizador de Pomodoro a pantalla completa.
+Orden, de los chicos a los grandes: ~~Logros~~ (5.1, 2026-11-16) → Estadísticas → Ajustes →
+Revisión semanal → Misiones → Calendario → Entrenamiento → Erario.
 
-Hasta que cada uno se porte, sus datos se migran igual (ADR 0006), aunque la v2 todavía
-no tenga pantalla para ellos: se migra todo, se muestra lo que haya.
+Sin orden decidido, después: check-ins, etiquetas, widgets en Kotlin, temporizador de Pomodoro a
+pantalla completa. Lo que no se porte antes del cambio se migra igual (ADR 0006): se migra todo,
+se muestra lo que haya.
 
 Pendientes técnicos que salieron de la fase 0:
 

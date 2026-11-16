@@ -162,3 +162,12 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
   fila con una vecina más alta, la rejilla se veía escalonada. Capturas en `docs/capturas/fase-5-logros-*`
   con la D1 local: 2/34, reparto 0/6 · 0/7 · 1/12 · 1/9 y «El más cercano» Ascenso al 20 % (nivel 1,
   meta 5). Tests: 222 de la app (2 nuevos: `byTier` y la página).
+- **5.1.5** (2026-11-16). Desplegado con el «sí» de Johan: versión `2aeac274`. Los dos primeros
+  `wrangler deploy` fallaron por el apagón del PC: `crates/worker/build/package.json` (salida de
+  `worker-build`, no versionada) quedó en 208 bytes nulos; se borró `build/` y se regeneró.
+  **CPU** de `GET /achievements` con `wrangler tail`, D1 de producción con el seed del bench (21
+  hábitos): 18 ms en frío (en la misma ráfaga `/tasks` 22 y `/pomodoro/today` 23), y en caliente
+  10, 4, 3, 4, 4 ms (mediana 4). Cabe en los 10 ms; el pico es de la misma clase que los de la
+  fase 0. **Tablet (SM-P620):** release recompilada (`cap sync` + `assembleRelease`, JDK 21),
+  huella `e744e9a0…8bf8cc9`, `install -r`: Logros muestra 6/34 (1/6 · 1/7 · 1/12 · 3/9) y «El más
+  cercano» Ascenso al 60 % (nivel 3, meta 5). **Pendiente: el teléfono** (no estaba conectado).
