@@ -162,6 +162,85 @@ pub fn total_discipline(habits: &[DailyHabit<'_>], today: NaiveDate) -> bool {
         })
 }
 
+/// Contadores de los que sale el progreso de un logro bloqueado (fase-5-logros.md). Las
+/// métricas de módulos que la v2 todavía no tiene no están: sus logros van en `NOT_PORTED`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Metrics {
+    /// Marcas en total.
+    pub habit_logs: u32,
+    /// La racha **actual** más alta entre los hábitos activos (v1: `_max_current_streak`).
+    pub max_streak: u32,
+    /// Categorías distintas entre los hábitos activos.
+    pub habit_categories: u32,
+    /// Sesiones de pomodoro completadas.
+    pub pomodoros: u32,
+    pub level: u32,
+    /// Entradas de diario escritas (`diary::is_written`; la v1 contaba `content != ""`).
+    pub diary_entries: u32,
+    pub tasks_done: u32,
+}
+
+type Metric = fn(&Metrics) -> u32;
+
+/// Clave → métrica y meta, como `PROGRESS_METRICS` de la v1.
+const PROGRESS: [(&str, Metric, u32); 15] = [
+    ("first_blood", |m| m.habit_logs, 1),
+    ("iron_constancy", |m| m.max_streak, 7),
+    ("iron_month", |m| m.max_streak, 30),
+    ("streak_60", |m| m.max_streak, 60),
+    ("streak_centurion", |m| m.max_streak, 100),
+    ("polymath", |m| m.habit_categories, 4),
+    ("focus_centurion", |m| m.pomodoros, 100),
+    ("focus_legend", |m| m.pomodoros, 250),
+    ("ascension", |m| m.level, 5),
+    ("contemplator", |m| m.level, 10),
+    ("archon", |m| m.level, 15),
+    ("ether_being", |m| m.level, 20),
+    ("archivist", |m| m.diary_entries, 30),
+    ("diary_century", |m| m.diary_entries, 100),
+    ("task_centurion", |m| m.tasks_done, 100),
+    // los de `NOT_PORTED` entran aquí con su métrica cuando se porte su módulo
+];
+
+/// Sí o no: media barra sería una cifra inventada (v1, comentario de `PROGRESS_METRICS`).
+#[cfg(test)] // solo lo comprueba `every_catalog_key_is_decided`
+const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, "full_ledger"];
+
+/// Su métrica es de un módulo que la v2 todavía no tiene: progreso 0 (decisión 1).
+#[cfg(test)]
+const NOT_PORTED: [&str; 16] = [
+    "introspection",
+    "great_review",
+    "quest_devotee",
+    "first_entry",
+    "ledger_30",
+    "ledger_180",
+    "closed_books",
+    "first_relic",
+    "relic_hoard",
+    "first_session",
+    "training_50",
+    "training_200",
+    "training_month",
+    "triathlete",
+    "first_strength_goal",
+    "strength_goal_hoard",
+];
+
+/// Progreso en [0, 1] de un logro: 1 si está desbloqueado; si no, `min(1, valor / meta)`, o 0
+/// si no tiene métrica (v1: `routers/achievements.py::list_achievements`).
+pub fn progress(key: &str, unlocked: bool, m: &Metrics) -> f64 {
+    if unlocked {
+        return 1.0;
+    }
+    PROGRESS
+        .iter()
+        .find(|(k, _, _)| *k == key)
+        .map_or(0.0, |(_, metric, target)| {
+            (f64::from(metric(m)) / f64::from(*target)).min(1.0)
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,5 +340,81 @@ mod tests {
             ],
             today
         ));
+    }
+
+    // ---- progreso (fase-5-logros.md, 5.1.1: casos de `PROGRESS_METRICS` de la v1) ----
+
+    fn m() -> Metrics {
+        Metrics::default()
+    }
+
+    #[test]
+    fn unlocked_is_full_whatever_the_metrics() {
+        assert_eq!(progress("first_blood", true, &m()), 1.0);
+        assert_eq!(progress("total_discipline", true, &m()), 1.0);
+    }
+
+    #[test]
+    fn locked_is_value_over_target_capped_at_one() {
+        let x = Metrics {
+            habit_categories: 3,
+            max_streak: 10,
+            pomodoros: 100,
+            level: 4,
+            ..m()
+        };
+        assert_eq!(progress("polymath", false, &x), 0.75);
+        assert_eq!(progress("iron_constancy", false, &x), 1.0);
+        assert_eq!(progress("iron_month", false, &x), 10.0 / 30.0);
+        assert_eq!(progress("focus_legend", false, &x), 0.4);
+        assert_eq!(progress("ascension", false, &x), 0.8);
+        assert_eq!(progress("first_blood", false, &x), 0.0);
+    }
+
+    #[test]
+    fn yes_or_no_achievements_have_no_bar() {
+        let x = Metrics {
+            habit_logs: 500,
+            max_streak: 500,
+            habit_categories: 9,
+            pomodoros: 500,
+            level: 30,
+            diary_entries: 500,
+            tasks_done: 500,
+        };
+        for key in ["total_discipline", "project_master", "full_ledger"] {
+            assert_eq!(progress(key, false, &x), 0.0, "{key}");
+        }
+    }
+
+    #[test]
+    fn each_metric_feeds_its_achievements() {
+        let x = Metrics {
+            habit_logs: 1,
+            diary_entries: 15,
+            tasks_done: 50,
+            ..m()
+        };
+        assert_eq!(progress("first_blood", false, &x), 1.0);
+        assert_eq!(progress("archivist", false, &x), 0.5);
+        assert_eq!(progress("diary_century", false, &x), 0.15);
+        assert_eq!(progress("task_centurion", false, &x), 0.5);
+    }
+
+    #[test]
+    fn every_catalog_key_is_decided() {
+        let catalog = include_str!("../../../migrations/0003_achievements.sql");
+        let keys: Vec<&str> = catalog
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("('"))
+            .filter_map(|l| l.split('\'').next())
+            .collect();
+        assert_eq!(keys.len(), 34);
+        for key in keys {
+            let decided = PROGRESS.iter().any(|(k, _, _)| *k == key)
+                || NO_METRIC.contains(&key)
+                || NOT_PORTED.contains(&key);
+            assert!(decided, "{key} no tiene métrica decidida");
+        }
     }
 }

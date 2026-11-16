@@ -1,6 +1,6 @@
 # Fase 5.1 — Logros de punta a punta
 
-**Estado: diseño aprobado por Johan el 2026-11-16; falta que revise este plan.**
+**Estado: plan aprobado por Johan el 2026-11-16.**
 
 Depende de: el catálogo de logros (`0003_achievements.sql`) y su desbloqueo en el dominio (fase 2),
 y los componentes ya portados en la fase 1 (`AchievementCard`, `NextAchievement`, `SectionBand`,
@@ -129,3 +129,22 @@ Terminado: la pestaña en los tres dispositivos y la CPU anotada.
 ---
 
 ## Hallazgos
+
+- **5.1.1 y 5.1.2** (2026-11-16). Casos de la v1, como tests de `achievements::progress`:
+
+  | Logro | Estado y métricas | `progress` |
+  |---|---|---|
+  | cualquiera | desbloqueado | 1 |
+  | `polymath` | 3 categorías (meta 4) | 0,75 |
+  | `iron_constancy` | racha 10 (meta 7) | 1 (tope) |
+  | `iron_month` | racha 10 (meta 30) | 1/3 |
+  | `focus_legend` | 100 pomodoros (meta 250) | 0,4 |
+  | `ascension` | nivel 4 (meta 5) | 0,8 |
+  | `first_blood` | 0 marcas / 1 marca | 0 / 1 |
+  | `archivist`, `diary_century` | 15 entradas escritas | 0,5 / 0,15 |
+  | `task_centurion` | 50 hechas | 0,5 |
+  | `total_discipline`, `project_master`, `full_ledger` | métricas altas | 0 (sin métrica) |
+
+  Las 34 claves de `0003` están en `PROGRESS` (15), `NO_METRIC` (3) o `NOT_PORTED` (16); un logro
+  nuevo sin decidir rompe `every_catalog_key_is_decided`. Las dos listas son `#[cfg(test)]`: el
+  código de producción solo necesita `PROGRESS`, y todo lo que no está ahí da 0.
