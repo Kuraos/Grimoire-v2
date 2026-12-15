@@ -124,6 +124,9 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
 
 ## 5.5.4 — Deploy y cierre
 
+- **CPU** de `GET /quests` y del `POST` con `wrangler tail` contra producción, que tiene el seed del bench
+  (pasó aquí desde la 5.5.2). Si pasa de 10 ms: migración 0011 con un índice en `tasks.completed_on`,
+  la única de las cuatro sumas que recorre la tabla.
 - Con el «sí» de Johan: migración 0010 en la D1 de producción, `wrangler deploy` y APK de release en
   la tablet. En la tablet: cumplir una diaria, reclamarla (+XP), reclamar otra vez (sin XP), recargar.
 - `ROADMAP.md`: Misiones tachado. `quest_devotee` deja de aparecer en 0 fijo.
@@ -132,3 +135,8 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
 ---
 
 ## Hallazgos
+
+- **5.5.2** (2026-12-15). `curl` local: 401, 404, 422 (periodo y clave de más), 409, 200 que paga
+  +20 y 200 que no paga al reintentar. La medición de CPU pasó a la 5.5.4, contra producción tras el
+  deploy, como en la 5.4.4 (decidido por Johan). `EXPLAIN QUERY PLAN`: marcas, pomodoros y diario
+  van por índice; tareas recorre la tabla (`completed_on` sin índice).
