@@ -6,6 +6,7 @@ pub mod diary;
 pub mod habits;
 pub mod lives;
 pub mod pomodoro;
+pub mod quests;
 pub mod reviews;
 pub mod stats;
 pub mod tasks;
