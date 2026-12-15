@@ -124,3 +124,4 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
 ## Hallazgos
 
 - **5.4.2** (2026-12-15): falta medir CPU de `GET /reviews/summary` y `GET /reviews` con `wrangler tail` contra el bench: exige desplegar y tocar la base remota, que espera el «sí» de Johan. En local, con la D1 de desarrollo: `summary` lee 38 filas en un `batch`, `GET /reviews` 2, y el `PUT` 36 + 7 (el catálogo de logros entra entero en la lectura de estado, como en el diario).
+- **5.4.3** (2026-12-15): la v1 filtraba la rueda por `getFullYear()`, así que del 1 al 3 de enero de 2027 (aún `2026-W53`) habría apagado todas las semanas de 2026. La v2 usa el año ISO de la semana en curso (`reviewedWeeks`). Queda un borde de `YearWheel`, que se porta tal cual: dibuja 52 radios, y la semana 53 (28-12-2026 a 3-01-2027) cae encima del radio de la W01. Se ve una sola semana al año; no lo toqué.

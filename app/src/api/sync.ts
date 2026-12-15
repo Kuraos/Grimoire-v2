@@ -69,7 +69,7 @@ export function serializeQueue(): string {
   )
 }
 
-const PERSISTED_QUERIES = ['habits/list', 'habits/heatmap', 'user', 'habit-categories', 'tasks/list', 'projects', 'pomodoro/today', 'diary/volume', 'achievements', 'stats']
+const PERSISTED_QUERIES = ['habits/list', 'habits/heatmap', 'user', 'habit-categories', 'tasks/list', 'projects', 'pomodoro/today', 'diary/volume', 'achievements', 'stats', 'reviews']
 /** Días de diario abiertos que se guardan para leer y escribir sin señal (fase-2-diario.md, decisión 3). */
 const DIARY_DAYS = 7
 const DAY_MS = 86_400_000

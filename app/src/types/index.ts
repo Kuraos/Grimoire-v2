@@ -293,14 +293,27 @@ export interface StreakEval {
   new_xp: number;
 }
 
+/** Una reseña (`GET /reviews`). Id de texto (UUID) e instantes en UTC. */
 export interface WeeklyReview {
-  id: number;
+  id: string;
   week_iso: string;
   what_worked: string | null;
   what_failed: string | null;
   next_change: string | null;
   rating: number | null;
   created_at: string;
+  updated_at: string;
+}
+
+/** La respuesta de `PUT /reviews/{week_iso}`. */
+export interface ReviewSaveOut {
+  review: WeeklyReview;
+  xp_earned: number;
+  new_xp: number;
+  new_level: number;
+  title: string;
+  leveled_up: boolean;
+  achievements_unlocked: UnlockedAchievement[];
 }
 
 export interface XPEventResponse {
@@ -483,12 +496,13 @@ export interface WeekSummary {
   xp_delta_pct: number | null;
   habits_completed: number;
   habits_possible: number;
+  /** Con tope en 100 (caracterizacion-v1.md, fila 52). */
+  habits_rate: number;
   pomodoro_sessions: number;
   pomodoro_minutes: number;
   tasks_closed: number;
   tasks_open: number;
-  avg_energy: number | null;
-  avg_mood: number | null;
+  // sin energía ni ánimo: llegan con los check-ins (fila 56)
 }
 
 /* ---------------------------------------------------------------------------
