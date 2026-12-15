@@ -6,8 +6,7 @@ import { QuestRings } from "./QuestRings";
 import type { SigilName } from "./Sigil";
 import type { Quest } from "../../types";
 
-// TODO(fase-N): misiones y reclamarlas contra la API nueva (antes Api.listQuests /
-// Api.claimQuest + handleXP); quien use la card las pasa por props.
+// Sin datos: las misiones y el reclamo llegan por props (`api/quests.ts`).
 export function QuestsCard({ quests, claim }: { quests: Quest[]; claim: (q: Quest) => void }) {
 
   const daily = quests.filter((q) => q.scope === "daily");
@@ -46,7 +45,7 @@ function Group({ sigil, label, quests, onClaim, rings }: {
           const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
           const claimable = q.completed && !q.claimed;
           return (
-            <div key={q.id} className="text-sm">
+            <div key={q.template_key} className="text-sm">
               <div className="flex items-center gap-2">
                 <TablerIcon name={q.icon} size={14} className={q.claimed ? "text-[var(--success)]" : "text-[var(--text-muted)]"} />
                 <span className={`flex-1 ${q.claimed ? "text-[var(--text-faint)] line-through" : "text-[var(--text-body)]"}`}>{q.title}</span>

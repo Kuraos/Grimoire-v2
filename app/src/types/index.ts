@@ -264,17 +264,19 @@ export interface Achievement {
   progress: number;
 }
 
+/** `GET /quests` (fase-5-misiones.md, 5.5.2): una por plantilla, sin id; la clave es plantilla y periodo. */
 export interface Quest {
-  id: number;
+  template_key: string;
   scope: "daily" | "weekly";
-  metric: string;
+  period_key: string;
   target: number;
   title: string;
   icon: string;
   xp_reward: number;
-  claimed: boolean;
+  /** Con tope en la meta. */
   progress: number;
   completed: boolean;
+  claimed: boolean;
 }
 
 export interface BackupEntry {

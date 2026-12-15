@@ -221,7 +221,7 @@ ADR 0005, y las que dicen su fecha.
 | 42 | Tamaño de la entrada | Sin límite | 422 sobre 200 000 caracteres | `fase-2-diario.md`, decisión 10. |
 | 43 | Día del XP en el resumen del diario | El de la concesión, que en la v1 es siempre el de la marca (`resumen_dia`) | El de la concesión, que puede ser posterior al día marcado: marca tardía en la ventana de gracia o escritura sincronizada después | `xp_log` no guarda `local_date`. Solo cambia el «XP ganado» del resumen. Salió en la 2.4.3; aprobada por Johan el 2026-11-15. |
 | 44 | Refresco de `GET /user` | Cada 30 s, y `POST /user/evaluate-streaks` al abrir | Al volver a la app y tras cada lote de escrituras; `GET /user` asienta (ADR 0005) | Ya era así desde la 2.1.5. Aprobada por Johan el 2026-11-15, como las filas 45 a 50 (`fase-2-transversal.md`). |
-| 45 | Misiones en el Inicio | `QuestsCard` | No está | Misiones es fase 5+. |
+| 45 | Misiones en el Inicio | `QuestsCard` | Está desde la 5.5.3, bajo el Pomodoro como en la v1 (filas 59 a 62) | Misiones es fase 5+. |
 | 46 | Check-in en el Inicio | `EnergyCheckin` | No está | Check-ins es fase 5+, como la fila 36. |
 | 47 | Minicalendario del Inicio | Eventos y días con hábitos; lleva al calendario | No está | Calendario es fase 5+. Tampoco la versión con solo los días de hábitos. |
 | 48 | Aviso sin conexión | Franja global bajo `TopBar`: «Sin conexión con el servidor — reintentando…» | Aviso global pequeño: «sin conexión · N pendientes», o «N pendientes» con red y la cola sin subir | La v2 funciona sin conexión: el aviso dice cuánto falta por subir. |

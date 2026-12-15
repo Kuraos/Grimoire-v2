@@ -3,6 +3,7 @@ import { IconChartBar, IconClock, IconListCheck, IconRepeat } from "@tabler/icon
 import { useHome } from "../api/home";
 import { habitActions } from "../api/habits";
 import { taskActions } from "../api/tasks";
+import { questActions, useQuests } from "../api/quests";
 import { usePomodoroCtx } from "../pomodoro-context";
 import { PageHeader } from "../components/layout/PageHeader";
 import { XPBar } from "../components/ui/XPBar";
@@ -10,14 +11,15 @@ import { Card } from "../components/ui/Card";
 import { SectionBand } from "../components/ui/SectionBand";
 import { HabitRow } from "../components/ui/HabitRow";
 import { TaskCard } from "../components/ui/TaskCard";
+import { QuestsCard } from "../components/ui/QuestsCard";
 import { sigilDeCategoria } from "../components/ui/Sigil";
 import { DaySigil } from "../components/charts/DaySigil";
 import { ClockedTimer } from "./Pomodoro";
 import type { Habit } from "../types";
 
 /*
- * El Inicio de la v1 (`Dashboard.tsx`) sin Misiones, Energía/Ánimo ni el minicalendario (filas 45 a
- * 47). Los datos vienen de `useHome` (2.5.3): hábitos, tareas y minutos de foco con la cola encima;
+ * El Inicio de la v1 (`Dashboard.tsx`) sin Energía/Ánimo ni el minicalendario (filas 46 y 47).
+ * Misiones, desde la 5.5.3 (`useQuests`). Los datos vienen de `useHome` (2.5.3): hábitos, tareas y minutos de foco con la cola encima;
  * el XP, del servidor. En el teléfono, una columna con la `rubric` primero; en `lg:`, las columnas
  * de la v1.
  */
@@ -25,6 +27,7 @@ export default function Home() {
   const h = useHome();
   const pomo = usePomodoroCtx();
   const nav = useNavigate();
+  const { quests } = useQuests();
 
   const undo = (habit: Habit) => {
     if (habit.last_mark) habitActions.undo(habit, habit.last_mark.id);
@@ -49,9 +52,9 @@ export default function Home() {
         <XPBar user={h.user} xpToday={h.xpToday ?? undefined} streakBonus={h.streakBonus} />
       )}
 
-      {/* Columnas flex, no una rejilla, como en la v1: cada tarjeta mide lo que su contenido. Sin
-          Misiones ni Energía, la columna del medio de la v1 quedaba solo con el Pomodoro: en `lg:` son
-          dos columnas, y en el teléfono el orden es el mismo. */}
+      {/* Tres columnas flex, no una rejilla, como en la v1: cada tarjeta mide lo que su contenido. La
+          del medio es la de la v1 sin Energía (Pomodoro y Misiones); en el teléfono, una columna en el
+          mismo orden. */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
         <div className="min-w-0 lg:flex-[1.4]">
           <Card
@@ -108,6 +111,11 @@ export default function Home() {
             </Card>
           )}
 
+          {/* Sin datos (sin conexión al abrir) no se muestra: seis ceros parecerían un día vacío. */}
+          {quests && <QuestsCard quests={quests} claim={questActions.claim} />}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           <Card title="Tareas prioritarias" icon={<IconListCheck size={14} />}>
             {h.tasksOffline ? (
               <p className="text-sm text-[var(--text-muted)]">Sin conexión. Las tareas se cargan cuando vuelva la señal.</p>

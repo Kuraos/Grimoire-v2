@@ -50,7 +50,7 @@ export function QuestRings({ quests, onClaim }: { quests: Quest[]; onClaim: (q: 
           const dim = active !== null && active !== i;
           const draw = 1 + ratio * 0.4;
           return (
-            <g key={q.id} style={{ opacity: dim ? 0.25 : 1, transition: "opacity 200ms var(--gr-ease-out)" }}
+            <g key={q.template_key} style={{ opacity: dim ? 0.25 : 1, transition: "opacity 200ms var(--gr-ease-out)" }}
                onPointerEnter={(e) => e.pointerType === "mouse" && setActive(i)} onPointerLeave={() => setActive(null)}>
               <circle cx={c} cy={c} r={r} fill="none" stroke="var(--gr-surface-raised)" strokeWidth={STROKE} pointerEvents="stroke" />
               {ratio > 0 && (
@@ -82,7 +82,7 @@ export function QuestRings({ quests, onClaim }: { quests: Quest[]; onClaim: (q: 
           const done = q.completed || q.claimed;
           const claimable = q.completed && !q.claimed;
           return (
-            <li key={q.id}
+            <li key={q.template_key}
                 className="flex items-center gap-2 text-sm transition-opacity duration-200"
                 style={{ opacity: active !== null && active !== i ? 0.4 : 1 }}
                 onPointerEnter={(e) => e.pointerType === "mouse" && setActive(i)} onPointerLeave={() => setActive(null)}>

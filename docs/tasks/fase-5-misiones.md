@@ -140,3 +140,10 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
   +20 y 200 que no paga al reintentar. La medición de CPU pasó a la 5.5.4, contra producción tras el
   deploy, como en la 5.4.4 (decidido por Johan). `EXPLAIN QUERY PLAN`: marcas, pomodoros y diario
   van por índice; tareas recorre la tabla (`completed_on` sin índice).
+- **5.5.3** (2026-12-15). Las invalidaciones que pide el plan ya las hace la cola: al vaciarse
+  invalida todas las queries (`queryClient.ts`), así que no hay código propio para `['quests']` ni
+  para `['user']`, `['achievements']` y `['stats']`. Un reclamo que sube tarde se cuenta como
+  «misión» en el toast de sincronizado y no como «marca» (`summarizeResults`). El Inicio vuelve a las
+  tres columnas de la v1 (Pomodoro y Misiones en la del medio). Capturas con `wrangler dev` y D1
+  local (393×852 y 1280×800): en el teléfono los anillos y la leyenda quedan apilados; en la tablet,
+  en la columna del medio de la v1. Reclamar desde la tablet sumó los 25 XP y tachó la misión.
