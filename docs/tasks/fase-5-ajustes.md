@@ -97,7 +97,7 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas del moda
   `docs/capturas/fase-5-ajustes-*` (en el teléfono, hoja inferior). Tests: 228 de la app (4 nuevos).
 - **5.3.3** (2026-12-15). Desplegado con el «sí» de Johan: versión `9e291a1a`, tras `typecheck`,
   tests y build de la app y `fmt`, `clippy -D warnings` y tests del worker. **Tablet (SM-P620):**
-  release recompilada (`cap sync` + `assembleRelease`, JDK 21), huella `341ba999…`, `install -r`.
+  release recompilada (`cap sync` + `assembleRelease`, JDK 21), SHA-256 del APK `341ba999…` (la huella del certificado, `e744e9a0…8bf8cc9`, no cambia), `install -r`.
   Prueba contra la D1 de producción, manejada por `adb`: el nombre «Grimoirista» pasó a
   «Prueba_Tablet», se vio en la `TopBar`, sobrevivió a `force-stop` y reinicio, y se devolvió a
   «Grimoirista». No se leyó `GET /user` con `curl` (el token solo está en la tablet).
