@@ -167,6 +167,32 @@ pub fn earned_on_review(f: ReviewFacts) -> Vec<&'static str> {
     earned
 }
 
+/// Lo que hay que saber después de un reclamo que pagó. Uno repetido no revisa logros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuestFacts {
+    /// Nivel con el XP de la misión ya sumado.
+    pub level: u32,
+    /// Misiones reclamadas en total, con esta incluida. De por vida: la v1 contaba solo las que
+    /// sobrevivían a su purga de 60 días (fila 59).
+    pub claimed: u32,
+}
+
+pub const QUEST_DEVOTEE: &str = "quest_devotee";
+const QUEST_DEVOTEE_COUNT: u32 = 10;
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel y luego `quest_devotee`.
+pub fn earned_on_quest(f: QuestFacts) -> Vec<&'static str> {
+    let mut earned: Vec<&'static str> = LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .map(|(_, key)| *key)
+        .collect();
+    if f.claimed >= QUEST_DEVOTEE_COUNT {
+        earned.push(QUEST_DEVOTEE);
+    }
+    earned
+}
+
 const DISCIPLINE_DAYS: u64 = 7;
 
 /// Primer día que mira `total_discipline`.
@@ -206,12 +232,14 @@ pub struct Metrics {
     pub tasks_done: u32,
     /// Reseñas semanales guardadas.
     pub reviews: u32,
+    /// Misiones reclamadas, de por vida.
+    pub quests_claimed: u32,
 }
 
 type Metric = fn(&Metrics) -> u32;
 
 /// Clave → métrica y meta, como `PROGRESS_METRICS` de la v1.
-const PROGRESS: [(&str, Metric, u32); 16] = [
+const PROGRESS: [(&str, Metric, u32); 17] = [
     ("first_blood", |m| m.habit_logs, 1),
     ("iron_constancy", |m| m.max_streak, 7),
     ("iron_month", |m| m.max_streak, 30),
@@ -228,6 +256,7 @@ const PROGRESS: [(&str, Metric, u32); 16] = [
     ("diary_century", |m| m.diary_entries, 100),
     ("task_centurion", |m| m.tasks_done, 100),
     (GREAT_REVIEW, |m| m.reviews, GREAT_REVIEW_COUNT),
+    (QUEST_DEVOTEE, |m| m.quests_claimed, QUEST_DEVOTEE_COUNT),
     // los de `NOT_PORTED` entran aquí con su métrica cuando se porte su módulo
 ];
 
@@ -237,9 +266,8 @@ const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, "full_ledger"];
 
 /// Su métrica es de un módulo que la v2 todavía no tiene: progreso 0 (decisión 1).
 #[cfg(test)]
-const NOT_PORTED: [&str; 15] = [
+const NOT_PORTED: [&str; 14] = [
     "introspection",
-    "quest_devotee",
     "first_entry",
     "ledger_30",
     "ledger_180",
@@ -410,6 +438,7 @@ mod tests {
             diary_entries: 500,
             tasks_done: 500,
             reviews: 500,
+            quests_claimed: 500,
         };
         for key in ["total_discipline", "project_master", "full_ledger"] {
             assert_eq!(progress(key, false, &x), 0.0, "{key}");
@@ -423,6 +452,7 @@ mod tests {
             diary_entries: 15,
             tasks_done: 50,
             reviews: 3,
+            quests_claimed: 4,
             ..m()
         };
         assert_eq!(progress("first_blood", false, &x), 1.0);
@@ -430,6 +460,15 @@ mod tests {
         assert_eq!(progress("diary_century", false, &x), 0.15);
         assert_eq!(progress("task_centurion", false, &x), 0.5);
         assert_eq!(progress("great_review", false, &x), 0.75);
+        assert_eq!(progress("quest_devotee", false, &x), 0.4);
+    }
+
+    #[test]
+    fn quest_devotee_needs_ten_claims() {
+        let at = |level, claimed| earned_on_quest(QuestFacts { level, claimed });
+        assert!(at(1, 9).is_empty());
+        assert_eq!(at(1, 10), ["quest_devotee"]);
+        assert_eq!(at(5, 10), ["ascension", "quest_devotee"]);
     }
 
     #[test]

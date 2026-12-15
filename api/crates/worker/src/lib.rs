@@ -18,6 +18,7 @@ mod diary;
 mod habits;
 mod pomodoro;
 mod projects;
+mod quests;
 mod reviews;
 mod stats;
 mod tasks;
@@ -104,6 +105,8 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
             .route("/diary/search", get(diary::search))
             .route("/diary/conflicts/{id}", delete(diary::discard_conflict))
             .route("/diary/{date}", get(diary::day).put(diary::save))
+            .route("/quests", get(quests::list))
+            .route("/quests/{template_key}/claim", post(quests::claim))
             .route("/reviews", get(reviews::list))
             .route("/reviews/summary", get(reviews::summary))
             .route("/reviews/{week_iso}", put(reviews::save))
