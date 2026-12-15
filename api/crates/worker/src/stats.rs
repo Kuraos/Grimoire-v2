@@ -5,6 +5,7 @@
 use axum::Json;
 use axum::extract::{Query, State};
 use chrono::{Days, NaiveDate};
+use grimoire_domain::cadence::Cadence;
 use grimoire_domain::stats::{Period, fill_days, period_start, rate, scheduled_occasions};
 use serde::{Deserialize, Serialize};
 use worker::{D1Result, query};
@@ -17,7 +18,7 @@ use crate::{AppError, AppState, local_date_of, log_d1, today};
 /// XP son miles de llamadas y no cabe en los 10 ms.
 const LOCAL_SHIFT: &str = "-5 hours";
 /// Medianoche local en UTC.
-const LOCAL_MIDNIGHT_UTC: &str = "T05:00:00Z";
+pub(crate) const LOCAL_MIDNIGHT_UTC: &str = "T05:00:00Z";
 
 /// ?1 desde · ?2 hasta (instantes) · ?3 desfase
 const XP_BY_DAY: &str = "SELECT date(created_at, ?3) AS day, SUM(amount) AS xp FROM xp_log \
@@ -28,15 +29,15 @@ const XP_BY_CATEGORY: &str = "SELECT h.category, SUM(x.amount) AS xp FROM xp_log
      WHERE x.source = 'habit' AND x.created_at >= ?1 AND x.created_at < ?2 \
      GROUP BY h.category ORDER BY h.category";
 /// ?1 desde · ?2 hasta (días). Solo hábitos activos, como el denominador (decisión 4).
-const MARKS: &str = "SELECT COUNT(*) AS v FROM habit_logs l JOIN habits h ON h.id = l.habit_id \
+pub(crate) const MARKS: &str = "SELECT COUNT(*) AS v FROM habit_logs l JOIN habits h ON h.id = l.habit_id \
      WHERE h.active = 1 AND l.local_date >= ?1 AND l.local_date <= ?2";
-const ACTIVE_HABITS: &str =
+pub(crate) const ACTIVE_HABITS: &str =
     "SELECT frequency, days, target_per_week, created_at FROM habits WHERE active = 1";
 /// ?1 desde · ?2 hasta (días)
-const POMODORO: &str = "SELECT COUNT(*) AS sessions, COALESCE(SUM(work_minutes), 0) AS minutes \
+pub(crate) const POMODORO: &str = "SELECT COUNT(*) AS sessions, COALESCE(SUM(work_minutes), 0) AS minutes \
      FROM pomodoro_sessions WHERE completed = 1 AND local_date >= ?1 AND local_date <= ?2";
 /// ?1 desde · ?2 hasta (días)
-const TASKS_CLOSED: &str = "SELECT COUNT(*) AS v FROM tasks \
+pub(crate) const TASKS_CLOSED: &str = "SELECT COUNT(*) AS v FROM tasks \
      WHERE status = 'done' AND completed_on >= ?1 AND completed_on <= ?2";
 /// De siempre, no del periodo (v1).
 const PROJECT_MINUTES: &str = "SELECT p.name AS project, p.color, SUM(s.work_minutes) AS minutes \
@@ -61,12 +62,12 @@ struct CategoryXp {
 }
 
 #[derive(Deserialize)]
-struct Count {
-    v: u32,
+pub(crate) struct Count {
+    pub v: u32,
 }
 
 #[derive(Deserialize)]
-struct ActiveHabit {
+pub(crate) struct ActiveHabit {
     frequency: String,
     days: Option<String>,
     target_per_week: u8,
@@ -74,9 +75,9 @@ struct ActiveHabit {
 }
 
 #[derive(Deserialize)]
-struct Pomodoro {
-    sessions: u32,
-    minutes: i64,
+pub(crate) struct Pomodoro {
+    pub sessions: u32,
+    pub minutes: i64,
 }
 
 #[derive(Deserialize)]
@@ -114,10 +115,23 @@ pub struct StatsOut {
     hours_by_project: Vec<ProjectOut>,
 }
 
-fn one<T: for<'de> Deserialize<'de>>(r: &D1Result) -> Result<T, AppError> {
+pub(crate) fn one<T: for<'de> Deserialize<'de>>(r: &D1Result) -> Result<T, AppError> {
     r.results::<T>()?
         .pop()
-        .ok_or_else(|| AppError::Internal("GET /stats: consulta sin fila".into()))
+        .ok_or_else(|| AppError::Internal("consulta sin fila".into()))
+}
+
+/// Cadencia y día de creación de los hábitos activos, para `scheduled_occasions`.
+pub(crate) fn cadences(r: &D1Result, tz: &str) -> Result<Vec<(Cadence, NaiveDate)>, AppError> {
+    r.results::<ActiveHabit>()?
+        .into_iter()
+        .map(|h| {
+            Ok((
+                cadence_of(&h.frequency, h.days.as_deref(), h.target_per_week)?,
+                local_date_of(&h.created_at, tz)?,
+            ))
+        })
+        .collect()
 }
 
 /// Minutos → horas con un decimal, mitades al par como `round` de Python.
@@ -158,16 +172,7 @@ pub async fn stats(
         .map(|r| Ok((parse_date(&r.day)?, r.xp)))
         .collect::<Result<Vec<(NaiveDate, i64)>, AppError>>()?;
     let xp_by_day = fill_days(start, end, &xp_rows);
-    let habits = res[3]
-        .results::<ActiveHabit>()?
-        .into_iter()
-        .map(|h| {
-            Ok((
-                cadence_of(&h.frequency, h.days.as_deref(), h.target_per_week)?,
-                local_date_of(&h.created_at, &s.tz)?,
-            ))
-        })
-        .collect::<Result<Vec<_>, AppError>>()?;
+    let habits = cadences(&res[3], &s.tz)?;
     let habits_completed = one::<Count>(&res[2])?.v;
     let habits_possible = scheduled_occasions(&habits, start, end);
     let pomodoro = one::<Pomodoro>(&res[4])?;
@@ -218,6 +223,7 @@ mod tests {
             include_str!("../../../migrations/0006_pomodoro.sql"),
             include_str!("../../../migrations/0007_diary.sql"),
             include_str!("../../../migrations/0008_habit_logs_local_date.sql"),
+            include_str!("../../../migrations/0009_weekly_reviews.sql"),
         ))
         .unwrap();
         c.execute_batch(

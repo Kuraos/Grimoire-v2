@@ -21,7 +21,7 @@ const COUNTS: &str = "SELECT \
      (SELECT COUNT(DISTINCT category) FROM habits WHERE active = 1) AS habit_categories, \
      (SELECT COUNT(*) FROM pomodoro_sessions WHERE completed = 1) AS pomodoros, \
      (SELECT COUNT(*) FROM diary_entries WHERE written = 1) AS diary_entries, \
-     (SELECT COUNT(*) FROM tasks WHERE status = 'done') AS tasks_done, \
+     (SELECT COUNT(*) FROM tasks WHERE status = 'done') AS tasks_done,      (SELECT COUNT(*) FROM weekly_reviews) AS reviews, \
      (SELECT COALESCE(MAX(xp), 0) FROM users) AS xp";
 
 #[derive(Deserialize)]
@@ -41,6 +41,7 @@ struct CountsRow {
     pomodoros: u32,
     diary_entries: u32,
     tasks_done: u32,
+    reviews: u32,
     xp: i64,
 }
 
@@ -74,6 +75,7 @@ pub async fn list(State(s): State<AppState>) -> Result<Json<Vec<AchievementOut>>
         level: xp_to_level(c.xp),
         diary_entries: c.diary_entries,
         tasks_done: c.tasks_done,
+        reviews: c.reviews,
     };
     let out = res[0]
         .results::<CatalogRow>()?
@@ -112,6 +114,7 @@ mod tests {
             include_str!("../../../migrations/0006_pomodoro.sql"),
             include_str!("../../../migrations/0007_diary.sql"),
             include_str!("../../../migrations/0008_habit_logs_local_date.sql"),
+            include_str!("../../../migrations/0009_weekly_reviews.sql"),
         ))
         .unwrap();
         c
@@ -153,7 +156,7 @@ mod tests {
                ('d2', '2026-11-02', '   ', 0, '2026-11-02T17:00:00Z', 's2');",
         )
         .unwrap();
-        let row: (u32, u32, u32, u32, u32, i64) = c
+        let row: (u32, u32, u32, u32, u32, u32, i64) = c
             .query_row(COUNTS, [], |r| {
                 Ok((
                     r.get(0)?,
@@ -162,10 +165,11 @@ mod tests {
                     r.get(3)?,
                     r.get(4)?,
                     r.get(5)?,
+                    r.get(6)?,
                 ))
             })
             .unwrap();
         // marcas de archivados sí cuentan (v1: `COUNT(HabitLog.id)`); categorías, solo activos
-        assert_eq!(row, (2, 2, 1, 1, 0, 0));
+        assert_eq!(row, (2, 2, 1, 1, 0, 0, 0));
     }
 }

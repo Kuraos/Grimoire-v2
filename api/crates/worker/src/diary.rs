@@ -584,6 +584,7 @@ mod tests {
             include_str!("../../../migrations/0006_pomodoro.sql"),
             include_str!("../../../migrations/0007_diary.sql"),
             include_str!("../../../migrations/0008_habit_logs_local_date.sql"),
+            include_str!("../../../migrations/0009_weekly_reviews.sql"),
         ))
         .unwrap();
         c.pragma_update(None, "foreign_keys", true).unwrap();

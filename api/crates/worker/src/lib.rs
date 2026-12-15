@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use chrono::NaiveDate;
 use tower_service::Service;
 use worker::js_sys::{self, Object, Reflect};
@@ -18,6 +18,7 @@ mod diary;
 mod habits;
 mod pomodoro;
 mod projects;
+mod reviews;
 mod stats;
 mod tasks;
 mod user;
@@ -103,6 +104,9 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
             .route("/diary/search", get(diary::search))
             .route("/diary/conflicts/{id}", delete(diary::discard_conflict))
             .route("/diary/{date}", get(diary::day).put(diary::save))
+            .route("/reviews", get(reviews::list))
+            .route("/reviews/summary", get(reviews::summary))
+            .route("/reviews/{week_iso}", put(reviews::save))
             .route("/achievements", get(achievements::list))
             .route("/stats", get(stats::stats))
             .route("/user", get(user::read).patch(user::rename))

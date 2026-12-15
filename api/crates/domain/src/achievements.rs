@@ -141,6 +141,32 @@ pub fn earned_on_diary(f: DiaryFacts) -> Vec<&'static str> {
         .collect()
 }
 
+/// Lo que hay que saber después de una reseña que pagó (la primera de su semana). Actualizar una
+/// no revisa logros (v1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewFacts {
+    /// Nivel con el XP de la reseña ya sumado.
+    pub level: u32,
+    /// Reseñas en total, con esta incluida.
+    pub reviews: u32,
+}
+
+pub const GREAT_REVIEW: &str = "great_review";
+const GREAT_REVIEW_COUNT: u32 = 4;
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel y luego `great_review`.
+pub fn earned_on_review(f: ReviewFacts) -> Vec<&'static str> {
+    let mut earned: Vec<&'static str> = LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .map(|(_, key)| *key)
+        .collect();
+    if f.reviews >= GREAT_REVIEW_COUNT {
+        earned.push(GREAT_REVIEW);
+    }
+    earned
+}
+
 const DISCIPLINE_DAYS: u64 = 7;
 
 /// Primer día que mira `total_discipline`.
@@ -178,12 +204,14 @@ pub struct Metrics {
     /// Entradas de diario escritas (`diary::is_written`; la v1 contaba `content != ""`).
     pub diary_entries: u32,
     pub tasks_done: u32,
+    /// Reseñas semanales guardadas.
+    pub reviews: u32,
 }
 
 type Metric = fn(&Metrics) -> u32;
 
 /// Clave → métrica y meta, como `PROGRESS_METRICS` de la v1.
-const PROGRESS: [(&str, Metric, u32); 15] = [
+const PROGRESS: [(&str, Metric, u32); 16] = [
     ("first_blood", |m| m.habit_logs, 1),
     ("iron_constancy", |m| m.max_streak, 7),
     ("iron_month", |m| m.max_streak, 30),
@@ -199,6 +227,7 @@ const PROGRESS: [(&str, Metric, u32); 15] = [
     ("archivist", |m| m.diary_entries, 30),
     ("diary_century", |m| m.diary_entries, 100),
     ("task_centurion", |m| m.tasks_done, 100),
+    (GREAT_REVIEW, |m| m.reviews, GREAT_REVIEW_COUNT),
     // los de `NOT_PORTED` entran aquí con su métrica cuando se porte su módulo
 ];
 
@@ -208,9 +237,8 @@ const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, "full_ledger"];
 
 /// Su métrica es de un módulo que la v2 todavía no tiene: progreso 0 (decisión 1).
 #[cfg(test)]
-const NOT_PORTED: [&str; 16] = [
+const NOT_PORTED: [&str; 15] = [
     "introspection",
-    "great_review",
     "quest_devotee",
     "first_entry",
     "ledger_30",
@@ -381,6 +409,7 @@ mod tests {
             level: 30,
             diary_entries: 500,
             tasks_done: 500,
+            reviews: 500,
         };
         for key in ["total_discipline", "project_master", "full_ledger"] {
             assert_eq!(progress(key, false, &x), 0.0, "{key}");
@@ -393,12 +422,22 @@ mod tests {
             habit_logs: 1,
             diary_entries: 15,
             tasks_done: 50,
+            reviews: 3,
             ..m()
         };
         assert_eq!(progress("first_blood", false, &x), 1.0);
         assert_eq!(progress("archivist", false, &x), 0.5);
         assert_eq!(progress("diary_century", false, &x), 0.15);
         assert_eq!(progress("task_centurion", false, &x), 0.5);
+        assert_eq!(progress("great_review", false, &x), 0.75);
+    }
+
+    #[test]
+    fn great_review_needs_four_reviews() {
+        let at = |level, reviews| earned_on_review(ReviewFacts { level, reviews });
+        assert!(at(1, 3).is_empty());
+        assert_eq!(at(1, 4), ["great_review"]);
+        assert_eq!(at(5, 4), ["ascension", "great_review"]);
     }
 
     #[test]

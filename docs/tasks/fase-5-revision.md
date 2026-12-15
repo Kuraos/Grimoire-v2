@@ -122,3 +122,5 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
 ---
 
 ## Hallazgos
+
+- **5.4.2** (2026-12-15): falta medir CPU de `GET /reviews/summary` y `GET /reviews` con `wrangler tail` contra el bench: exige desplegar y tocar la base remota, que espera el «sí» de Johan. En local, con la D1 de desarrollo: `summary` lee 38 filas en un `batch`, `GET /reviews` 2, y el `PUT` 36 + 7 (el catálogo de logros entra entero en la lectura de estado, como en el diario).
