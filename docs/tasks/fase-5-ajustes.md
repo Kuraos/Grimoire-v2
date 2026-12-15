@@ -95,3 +95,12 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas del moda
   «Grimoirista». El test del modal pone `MotionGlobalConfig.skipAnimations`: sin eso, happy-dom
   cancela la animación del `Modal` al desmontar y Motion lo reporta como `AbortError`. Capturas en
   `docs/capturas/fase-5-ajustes-*` (en el teléfono, hoja inferior). Tests: 228 de la app (4 nuevos).
+- **5.3.3** (2026-12-15). Desplegado con el «sí» de Johan: versión `9e291a1a`, tras `typecheck`,
+  tests y build de la app y `fmt`, `clippy -D warnings` y tests del worker. **Tablet (SM-P620):**
+  release recompilada (`cap sync` + `assembleRelease`, JDK 21), huella `341ba999…`, `install -r`.
+  Prueba contra la D1 de producción, manejada por `adb`: el nombre «Grimoirista» pasó a
+  «Prueba_Tablet», se vio en la `TopBar`, sobrevivió a `force-stop` y reinicio, y se devolvió a
+  «Grimoirista». No se leyó `GET /user` con `curl` (el token solo está en la tablet).
+  **Observación sin resolver:** las dos veces, el primer toque en «Guardar nombre» justo después de
+  teclear no guardó y el segundo sí. Puede ser el teclado virtual quitándole el primer toque al botón,
+  o un fallo real; falta reproducirlo con un dedo, no con `adb input`.
