@@ -231,6 +231,9 @@ ADR 0005, y las que dicen su fecha.
 | 52 | Numerador de «hábitos cumplidos» en `GET /stats` | Marcas de todos los hábitos, archivados incluidos; el denominador, solo activos: la tasa puede pasar de 100 % | Marcas de hábitos activos, y la tasa con tope en 100 (`stats::rate`) | Numerador y denominador sobre los mismos hábitos. Decidido por Johan el 2026-11-16 (fase-5-estadisticas.md, decisión 4). |
 | 53 | Energía y ánimo en `GET /stats` | `avg_energy`, `avg_mood` y `mood_energy` | No están; el panel muestra solo el XP | La v2 no tiene check-ins todavía (decisión 1). Vuelven cuando se porten. |
 | 54 | Nombre en `PATCH /user` | Recortado; vacío o solo espacios se ignora con 200; sin tope | Recortado; vacío o de más de 40 caracteres (contados en `char`), 422 (`user::normalize_name`) | Un 200 que no hace nada esconde el error. Decidido por Johan el 2026-11-16 (fase-5-ajustes.md, decisión B). |
+| 55 | `week_iso` de la revisión semanal | Cualquier cadena, incluso una semana futura o inventada, que cuenta para `great_review` | `AAAA-Www` de una semana ISO real y no posterior a la de hoy; si no, 422 (`reviews::validate_week`). Una semana pasada sí vale | La cola puede enviar una reseña tarde sin que caiga en otra semana. Decidido por Johan el 2026-12-15 (fase-5-revision.md, decisión 2). |
+| 56 | Energía y ánimo en el resumen de la revisión | `avg_energy` y `avg_mood` | No están; la página no dibuja esas filas | Como la fila 53: la v2 no tiene check-ins. Decidido por Johan el 2026-12-15 (fase-5-revision.md, decisión 3). |
+| 57 | Pago de la revisión semanal | Decide «¿ya existía la semana?» y paga +30 en la misma petición | Fila de `xp_log` con `mark_id` = id de la reseña y guarda `NOT EXISTS`: reintentar o guardar dos veces la misma semana no paga de nuevo; la última escritura gana, sin conflictos | Contrato de la cola (ADR 0004), como el diario. Decidido por Johan el 2026-12-15 (fase-5-revision.md, decisiones 1 y 4). |
 
 ## Hallazgos
 
