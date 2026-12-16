@@ -147,3 +147,21 @@ Terminado: `npm run typecheck && npm test && npm run build`, y capturas en el te
   tres columnas de la v1 (Pomodoro y Misiones en la del medio). Capturas con `wrangler dev` y D1
   local (393×852 y 1280×800): en el teléfono los anillos y la leyenda quedan apilados; en la tablet,
   en la columna del medio de la v1. Reclamar desde la tablet sumó los 25 XP y tachó la misión.
+- **5.5.4** (2026-12-15). Desplegado con el «sí» de Johan: migración 0010 en la D1 de producción y
+  versión `52b0e664`, tras la verificación completa del worker y de la app. **CPU** con `wrangler
+  tail` contra producción, que tiene el seed del bench (21 hábitos): `GET /quests` 10 ms (la primera
+  carga tras el deploy), 2 y 3 ms; `POST /quests/daily_habits_3/claim` 5 ms. Cabe en los 10 ms, así
+  que **no hace falta la migración 0011** (índice en `tasks.completed_on`); si el historial de tareas
+  crece, es lo primero que hay que volver a medir. Los dos primeros `POST /habits/{id}/complete`
+  tras el deploy marcaron 26 y 15 ms: es el arranque en frío ya visto en la fase 0, no Misiones (la
+  lectura de logros solo suma un `COUNT(*)` sobre `quest_claims`).
+  **Teléfono (Infinix X6831)** en vez de la tablet, que no estaba conectada (decidido por Johan):
+  release con la huella `e744e9a0…8bf8cc9`, `install -r` sobre el release del 2026-11-16, así que el
+  teléfono queda con toda la fase 5 hasta aquí. Prueba manejada por `adb`: 3 hábitos del bench
+  marcados, «Triple rito del día» en 3/3, reclamada: tachada y el XP pasó de 1444 a 1469 (+25). Un
+  segundo toque no envía nada (el botón desaparece); el reintento que no paga ya se probó con `curl`
+  en la 5.5.2. Tras `force-stop` y abrir de nuevo, el XP y el tachado siguen. En la D1: 1 fila en
+  `quest_claims` y 1 en `xp_log` con `mark_id` `quest:…`. «Buscador de designios» no se miró en
+  pantalla; con 1 reclamo su progreso es 1/10. **El reclamo de prueba queda en producción**
+  (`daily_habits_3/2026-12-15`, +25 XP, más las 3 marcas): la base se vacía antes de la migración de
+  la fase 4. **Pendiente: la tablet**, que sigue con el release de la 5.4.
