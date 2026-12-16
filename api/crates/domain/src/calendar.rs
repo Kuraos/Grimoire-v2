@@ -163,6 +163,7 @@ pub fn validate(e: &EventFields) -> Result<(), InvalidEvent> {
     Ok(())
 }
 
-fn is_hex_color(s: &str) -> bool {
+/// `#rrggbb`, mayúsculas o minúsculas.
+pub fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }

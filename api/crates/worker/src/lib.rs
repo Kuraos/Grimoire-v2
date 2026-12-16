@@ -6,13 +6,14 @@ use axum::Router;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use tower_service::Service;
 use worker::js_sys::{self, Object, Reflect};
 use worker::{D1Database, D1Result, Env, HttpRequest, console_error, console_log, event};
 
 mod achievements;
 mod auth;
+mod calendar;
 mod categories;
 mod diary;
 mod habits;
@@ -110,6 +111,13 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
             .route("/reviews", get(reviews::list))
             .route("/reviews/summary", get(reviews::summary))
             .route("/reviews/{week_iso}", put(reviews::save))
+            .route("/calendar", get(calendar::read))
+            .route("/calendar/events", post(calendar::create))
+            .route(
+                "/calendar/events/{id}",
+                patch(calendar::update).delete(calendar::remove),
+            )
+            .route("/calendar/import-ics", post(calendar::import))
             .route("/achievements", get(achievements::list))
             .route("/stats", get(stats::stats))
             .route("/user", get(user::read).patch(user::rename))
@@ -152,6 +160,20 @@ pub(crate) fn today(tz: &str) -> Result<NaiveDate, AppError> {
 /// Día local de un instante RFC 3339 (p. ej. `habits.created_at`).
 pub(crate) fn local_date_of(instant: &str, tz: &str) -> Result<NaiveDate, AppError> {
     local_date(&js_sys::Date::new(&instant.into()), tz)
+}
+
+/// Hora de pared en la zona del usuario de una hora UTC (ADR 0009), con `Intl`. `sv-SE` formatea
+/// como `2026-08-05 20:00:00`; `h23` evita el «24:00» de medianoche.
+pub(crate) fn wall_clock_of_utc(utc: NaiveDateTime, tz: &str) -> Result<NaiveDateTime, AppError> {
+    let date = js_sys::Date::new(&(utc.and_utc().timestamp_millis() as f64).into());
+    let opts = Object::new();
+    for (k, v) in [("timeZone", tz), ("hourCycle", "h23")] {
+        Reflect::set(&opts, &k.into(), &v.into())
+            .map_err(|_| AppError::Internal("no se pudo armar Intl".into()))?;
+    }
+    let s: String = date.to_locale_string("sv-SE", &opts).into();
+    NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")
+        .map_err(|_| AppError::Internal(format!("hora local inesperada de Intl: {s}")))
 }
 
 /// Con `Intl` del runtime: no hace falta empaquetar la base de zonas en el wasm.
