@@ -196,3 +196,5 @@ Terminado: `npm run typecheck && npm test && npm run build` y capturas en el tel
 ---
 
 ## Hallazgos
+
+- **5.6.1** (2026-12-16). ADR 0009 y `domain::calendar` e `ics`, con 22 tests. Los esperados del importador salen de correr el `ics.py` de la v1 sobre sus fixtures, incluidos los tres UID sintéticos: el hash es el mismo, así que reimportar tras la migración no duplica. Dependencia nueva en el dominio: `sha1` 0.10 (puro, compila a wasm). Al portar salió un error más de la v1, que entra en la fila 66: el `DESCRIPTION` de un `VALARM` pisaba el del evento. También la fila 67: la v1 no validaba color, fin ni `until`. La tabla de entidades HTML se generó con `html.entities` de Python, no a mano.

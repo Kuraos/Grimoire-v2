@@ -2,8 +2,10 @@
 
 pub mod achievements;
 pub mod cadence;
+pub mod calendar;
 pub mod diary;
 pub mod habits;
+pub mod ics;
 pub mod lives;
 pub mod pomodoro;
 pub mod quests;

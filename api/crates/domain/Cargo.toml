@@ -5,6 +5,8 @@ edition.workspace = true
 
 [dependencies]
 chrono.workspace = true
+# UID sintético de un VEVENT sin UID, el mismo hash que la v1 (`ics._synthetic_uid`)
+sha1 = { version = "0.10", default-features = false }
 
 [dev-dependencies]
 # solo para leer los goldens de la v1 en los tests
