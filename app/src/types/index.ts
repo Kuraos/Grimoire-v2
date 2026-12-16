@@ -174,17 +174,58 @@ export interface SessionOut {
 
 export type ProjectInput = Partial<Pick<ApiProject, "description" | "status" | "color" | "category">> & { name: string };
 
+export type Recurrence = "none" | "daily" | "weekly";
+
+/**
+ * Una repetición de `GET /calendar` (fase-5-calendario.md, 5.6.2). Las horas son de pared,
+ * `YYYY-MM-DDTHH:MM`, sin zona (ADR 0009). `id` es el del maestro: editar o borrar afecta a la serie.
+ */
 export interface CalendarEvent {
-  id: number;
+  id: string;
   title: string;
   category: string | null;
   color: string;
-  start_dt: string;
-  end_dt: string | null;
+  start_at: string;
+  end_at: string | null;
   notes: string | null;
-  recurrence: "none" | "daily" | "weekly";
+  recurrence: Recurrence;
   recurrence_until: string | null;
-  is_occurrence?: boolean;
+  /** El `start_at` del maestro: con él se edita la serie (decisión 2). */
+  series_start: string;
+  is_occurrence: boolean;
+}
+
+/** Lo que se escribe de un evento: el maestro de la serie. */
+export interface EventInput {
+  title: string;
+  category: string | null;
+  color: string;
+  start_at: string;
+  end_at: string | null;
+  notes: string | null;
+  recurrence: Recurrence;
+  recurrence_until: string | null;
+}
+
+export interface CalendarDay {
+  date: string;
+  habit_marks: number;
+  tasks_done: number;
+  tasks_due: number;
+}
+
+export interface CalendarSession {
+  id: string;
+  local_date: string;
+  /** Instante UTC; la hora de la rejilla se pasa a Bogotá en el cliente. */
+  finished_at: string;
+  work_minutes: number;
+}
+
+export interface CalendarData {
+  events: CalendarEvent[];
+  days: CalendarDay[];
+  sessions: CalendarSession[];
 }
 
 export interface IcsImportResult {

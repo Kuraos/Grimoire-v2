@@ -18,6 +18,7 @@ import Diary from "./pages/Diary";
 import Achievements from "./pages/Achievements";
 import Stats from "./pages/Stats";
 import WeeklyReview from "./pages/WeeklyReview";
+import Calendar from "./pages/Calendar";
 import { SettingsModal } from "./components/layout/SettingsModal";
 import { userActions } from "./api/user";
 import Home from "./pages/Home";
@@ -46,7 +47,6 @@ function Pendiente({ titulo }: { titulo: string }) {
 }
 
 const PENDIENTES: [string, string][] = [
-  ["/calendario", "Calendario"],
   ["/entrenamiento", "Entrenamiento"], ["/erario", "Erario"],
 ];
 
@@ -117,6 +117,7 @@ export default function App() {
                 <Route path="/tareas" element={<Tasks />} />
                 <Route path="/pomodoro" element={<Pomodoro />} />
                 <Route path="/diario" element={<Diary />} />
+                <Route path="/calendario" element={<Calendar />} />
                 <Route path="/logros" element={<Achievements />} />
                 <Route path="/estadisticas" element={<Stats />} />
                 <Route path="/revision" element={<WeeklyReview />} />

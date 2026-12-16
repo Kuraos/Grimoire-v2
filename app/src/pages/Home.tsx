@@ -1,9 +1,11 @@
 import { useNavigate } from "react-router-dom";
-import { IconChartBar, IconClock, IconListCheck, IconRepeat } from "@tabler/icons-react";
+import { IconCalendar, IconChartBar, IconClock, IconListCheck, IconRepeat } from "@tabler/icons-react";
 import { useHome } from "../api/home";
 import { habitActions } from "../api/habits";
 import { taskActions } from "../api/tasks";
 import { questActions, useQuests } from "../api/quests";
+import { useCalendar } from "../api/calendar";
+import { localDate } from "../api/habits";
 import { usePomodoroCtx } from "../pomodoro-context";
 import { PageHeader } from "../components/layout/PageHeader";
 import { XPBar } from "../components/ui/XPBar";
@@ -14,11 +16,14 @@ import { TaskCard } from "../components/ui/TaskCard";
 import { QuestsCard } from "../components/ui/QuestsCard";
 import { sigilDeCategoria } from "../components/ui/Sigil";
 import { DaySigil } from "../components/charts/DaySigil";
+import { MiniCalendar } from "../components/ui/MiniCalendar";
+import { DOT_COLORS, MONTHS_ES, isoDate } from "../utils";
 import { ClockedTimer } from "./Pomodoro";
 import type { Habit } from "../types";
 
 /*
- * El Inicio de la v1 (`Dashboard.tsx`) sin Energía/Ánimo ni el minicalendario (filas 46 y 47).
+ * El Inicio de la v1 (`Dashboard.tsx`) sin Energía/Ánimo (fila 46). El minicalendario volvió en la
+ * 5.6.3 (fila 47, `fase-5-calendario.md`, decisión 5): eventos y días con hábitos del mes.
  * Misiones, desde la 5.5.3 (`useQuests`). Los datos vienen de `useHome` (2.5.3): hábitos, tareas y minutos de foco con la cola encima;
  * el XP, del servidor. En el teléfono, una columna con la `rubric` primero; en `lg:`, las columnas
  * de la v1.
@@ -28,6 +33,7 @@ export default function Home() {
   const pomo = usePomodoroCtx();
   const nav = useNavigate();
   const { quests } = useQuests();
+  const month = useMonthMarks();
 
   const undo = (habit: Habit) => {
     if (habit.last_mark) habitActions.undo(habit, habit.last_mark.id);
@@ -134,6 +140,13 @@ export default function Home() {
             </div>
           </Card>
 
+          {/* Sin datos (sin conexión al abrir) no se muestra: un mes sin puntos parecería vacío. */}
+          {month.marks && (
+            <Card title={month.title} icon={<IconCalendar size={14} />}>
+              <MiniCalendar month={month.month} year={month.year} marks={month.marks} onSelect={() => nav("/calendario")} />
+            </Card>
+          )}
+
           <DaySigil habits={h.habits} />
         </div>
       </div>
@@ -150,6 +163,18 @@ export default function Home() {
       )}
     </div>
   );
+}
+
+/** Los puntos del minicalendario, como la v1: eventos y días con hábitos del mes en curso. */
+function useMonthMarks() {
+  const today = localDate(new Date());
+  const year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7)) - 1;
+  const { data } = useCalendar(isoDate(new Date(year, month, 1)), isoDate(new Date(year, month + 1, 0)));
+  if (!data) return { year, month, title: "", marks: null };
+  const marks: Record<string, string[]> = {};
+  data.events.forEach((e) => (marks[e.start_at.slice(0, 10)] ??= []).push(DOT_COLORS.event));
+  data.days.filter((d) => d.habit_marks > 0).forEach((d) => (marks[d.date] ??= []).push(DOT_COLORS.habit));
+  return { year, month, title: `${MONTHS_ES[month]} ${year}`, marks };
 }
 
 /* Sin caja: en marginalia la cifra y su rótulo se sostienen solos. */

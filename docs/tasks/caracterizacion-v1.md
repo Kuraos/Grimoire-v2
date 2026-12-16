@@ -223,7 +223,7 @@ ADR 0005, y las que dicen su fecha.
 | 44 | Refresco de `GET /user` | Cada 30 s, y `POST /user/evaluate-streaks` al abrir | Al volver a la app y tras cada lote de escrituras; `GET /user` asienta (ADR 0005) | Ya era así desde la 2.1.5. Aprobada por Johan el 2026-11-15, como las filas 45 a 50 (`fase-2-transversal.md`). |
 | 45 | Misiones en el Inicio | `QuestsCard` | Está desde la 5.5.3, bajo el Pomodoro como en la v1 (filas 59 a 62) | Misiones es fase 5+. |
 | 46 | Check-in en el Inicio | `EnergyCheckin` | No está | Check-ins es fase 5+, como la fila 36. |
-| 47 | Minicalendario del Inicio | Eventos y días con hábitos; lleva al calendario | No está | Calendario es fase 5+. Tampoco la versión con solo los días de hábitos. |
+| 47 | Minicalendario del Inicio | Eventos y días con hábitos; lleva al calendario | Está desde la 5.6.3, en la tercera columna como en la v1, con `GET /calendar` del mes en curso; sin datos no se muestra | Decidido por Johan el 2026-12-16 (fase-5-calendario.md, decisión 5). |
 | 48 | Aviso sin conexión | Franja global bajo `TopBar`: «Sin conexión con el servidor — reintentando…» | Aviso global pequeño: «sin conexión · N pendientes», o «N pendientes» con red y la cola sin subir | La v2 funciona sin conexión: el aviso dice cuánto falta por subir. |
 | 49 | Acceso | Sin autenticación (`127.0.0.1`) | Un bearer por dispositivo (teléfono, tablet, PC) en toda ruta de la API salvo `/health`, comparado en el worker sin D1 y revocable uno a uno; un 401 pide el token de nuevo | Invariante 6 de `AGENTS.md`; decisión C del plan. |
 | 50 | `PATCH /user` | Renombra y guarda `obsidian_vault_path` | Solo `name` desde la 5.3 (fila 54); otra clave, 422 | La ruta del vault no tiene uso (fila 41). |
