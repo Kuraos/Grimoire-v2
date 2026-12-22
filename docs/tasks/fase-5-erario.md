@@ -1,7 +1,7 @@
 # Fase 5.8 — Erario
 
-**Estado: plan propuesto el 2026-12-22, sin aprobar.** Nada de la 5.8.1 empieza hasta que Johan apruebe las
-decisiones.
+**Estado: en curso.** Plan aprobado por Johan el 2026-12-22 (decisiones 1 a 10 con la opción propuesta y
+filas 79 a 96).
 
 Depende de: XP y `xp_log` con `mark_id`, logros (seis del erario están en `NOT_PORTED` y
 `full_ledger` en `NO_METRIC`), misiones (`quests::TEMPLATES`, fila 60), `reviews::validate_rating`, la
