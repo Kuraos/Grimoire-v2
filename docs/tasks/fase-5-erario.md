@@ -476,3 +476,8 @@ medirlas en la 5.8.4.
   `habits::GRACE_DAYS` (la misma gracia de 2 días del ADR 0005, que estaba escrita dos veces).
 - **5.8.1:** la v1 acepta cualquier texto como color de un arca o partida; aquí se exige `#rrggbb`, igual
   que en el calendario (fila 67). Quedó en la fila 95.
+- **5.8.2:** en la v1, una partida archivada con cerco conserva el cerco en su fila del reparto, pero no
+  suma al total asignado. Aquí sale sin cerco y su gasto va fuera de asignación, para que las filas
+  cuadren con el total. Quedó en la fila 79.
+- **5.8.2:** `daily_ledger` ya sale en la tarjeta de misiones y no se puede cumplir hasta que exista
+  `POST /ledger/entries` (5.8.3): no desplegar entre medias.

@@ -20,10 +20,11 @@ use crate::habits::{AchievementRow, UnlockedAchievement, UserRow, body};
 use crate::stats::{Count, one};
 use crate::{AppError, AppState, log_d1, now_utc, today};
 
-/// ?1 desde · ?2 hasta (días locales, incluidos). Las cuatro métricas de una ventana en una fila
+/// ?1 desde · ?2 hasta (días locales, incluidos). Las métricas de una ventana en una fila
 /// (decisión 4): marcas de todos los hábitos, archivados incluidos; minutos de pomodoros
 /// completos; tareas cerradas; entradas escritas; días distintos con sesión de entrenamiento
-/// (`weekly_training_3`: tres sesiones el mismo día son un día).
+/// (`weekly_training_3`: tres sesiones el mismo día son un día);
+/// días de libro, uno por fila de `xp_log` (el pago del día lleva su fecha en `source_id`).
 pub(crate) const SUMS: &str = "SELECT \
      (SELECT COUNT(*) FROM habit_logs WHERE local_date >= ?1 AND local_date <= ?2) \
        AS habits_completed, \
@@ -34,7 +35,9 @@ pub(crate) const SUMS: &str = "SELECT \
      (SELECT COUNT(*) FROM diary_entries \
        WHERE written = 1 AND local_date >= ?1 AND local_date <= ?2) AS diary_entries, \
      (SELECT COUNT(DISTINCT local_date) FROM training_sessions \
-       WHERE local_date >= ?1 AND local_date <= ?2) AS training_days";
+       WHERE local_date >= ?1 AND local_date <= ?2) AS training_days, \
+     (SELECT COUNT(*) FROM xp_log \
+       WHERE source = 'ledger_day' AND source_id >= ?1 AND source_id <= ?2) AS ledger_days";
 
 #[derive(Deserialize)]
 pub(crate) struct Sums {
@@ -43,6 +46,7 @@ pub(crate) struct Sums {
     tasks_completed: i64,
     diary_entries: i64,
     training_days: i64,
+    ledger_days: i64,
 }
 
 impl Sums {
@@ -53,6 +57,7 @@ impl Sums {
             Metric::TasksCompleted => self.tasks_completed,
             Metric::DiaryEntries => self.diary_entries,
             Metric::TrainingDays => self.training_days,
+            Metric::LedgerDays => self.ledger_days,
         }
     }
 }
@@ -354,9 +359,16 @@ mod tests {
         s.parse().unwrap()
     }
 
-    fn sums(c: &Connection, p: &Period) -> [i64; 5] {
+    fn sums(c: &Connection, p: &Period) -> [i64; 6] {
         c.query_row(SUMS, [p.start.to_string(), p.end.to_string()], |r| {
-            Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])
+            Ok([
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ])
         })
         .unwrap()
     }
@@ -378,6 +390,7 @@ mod tests {
             Metric::TasksCompleted => 2,
             Metric::DiaryEntries => 3,
             Metric::TrainingDays => 4,
+            Metric::LedgerDays => 5,
         };
         if !already && !progress(q.target, sums(c, &p)[metric]).1 {
             return Err(409);
@@ -583,7 +596,7 @@ mod tests {
         );
         let w53 = claim_period(Scope::Weekly, "2026-W53", d("2027-01-04")).unwrap();
         // 4 marcas menos la del 4 de enero; 100 minutos (sin la incompleta ni las de fuera)
-        assert_eq!(sums(&c, &w53), [3, 100, 1, 2, 0]);
+        assert_eq!(sums(&c, &w53), [3, 100, 1, 2, 0, 0]);
         // 100 < 120: sin cumplir
         assert_eq!(
             claim(&mut c, "weekly_focus_120", "2026-W53", "2027-01-04"),
@@ -607,7 +620,7 @@ mod tests {
         );
         // la semana nueva empieza en 25
         let w01 = claim_period(Scope::Weekly, "2027-W01", d("2027-01-04")).unwrap();
-        assert_eq!(sums(&c, &w01), [1, 25, 0, 0, 0]);
+        assert_eq!(sums(&c, &w01), [1, 25, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -651,6 +664,7 @@ mod tests {
             "habit_logs_local_date",
             "pomodoro_sessions_day",
             "diary_entries_written",
+            "xp_log_source",
         ] {
             assert!(details.iter().any(|d| d.contains(index)), "{details:?}");
         }
@@ -690,5 +704,51 @@ mod tests {
             Ok(true)
         );
         assert_eq!(xp(&c), 60);
+    }
+
+    fn ledger_day(c: &Connection, day: &str) {
+        c.execute(
+            "INSERT INTO xp_log (id, source, source_id, amount, created_at) \
+             VALUES (?1, 'ledger_day', ?2, 5, '2026-12-17T17:00:00Z')",
+            params![Uuid::now_v7().to_string(), day],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn ledger_quests_count_paid_days() {
+        // v1 `test_ledger_quests_count_the_act_not_the_expense_date`: cuenta el día del acto, que
+        // es el `source_id` del pago
+        let mut c = db();
+        let today = "2026-12-17";
+        assert_eq!(claim(&mut c, "daily_ledger", today, today), Err(409));
+        // otro XP con el mismo día no es un día de libro
+        c.execute(
+            "INSERT INTO xp_log (id, source, source_id, amount, created_at) \
+             VALUES ('t', 'training_day', ?1, 5, 'x')",
+            [today],
+        )
+        .unwrap();
+        assert_eq!(claim(&mut c, "daily_ledger", today, today), Err(409));
+        ledger_day(&c, today);
+        assert_eq!(claim(&mut c, "daily_ledger", today, today), Ok(true));
+        assert_eq!(xp(&c), 15);
+        // la semana: lunes 14 y martes 15, y fuera el domingo 13 y el lunes 21
+        for day in ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-21"] {
+            ledger_day(&c, day);
+        }
+        let week = claim_period(Scope::Weekly, "2026-W51", d(today)).unwrap();
+        assert_eq!(sums(&c, &week)[5], 3);
+        assert_eq!(
+            claim(&mut c, "weekly_ledger_5", "2026-W51", today),
+            Err(409)
+        );
+        ledger_day(&c, "2026-12-16");
+        ledger_day(&c, "2026-12-20");
+        assert_eq!(
+            claim(&mut c, "weekly_ledger_5", "2026-W51", today),
+            Ok(true)
+        );
+        assert_eq!(xp(&c), 65);
     }
 }

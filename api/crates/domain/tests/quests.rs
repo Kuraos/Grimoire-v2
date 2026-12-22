@@ -12,7 +12,7 @@ fn d(s: &str) -> NaiveDate {
 
 #[test]
 fn templates_match_v1() {
-    // `constants.QUEST_TEMPLATES` sin las dos del erario (decisión 2), en su orden
+    // `constants.QUEST_TEMPLATES` completas, en su orden
     let v1 = [
         (
             "daily_habits_3",
@@ -66,6 +66,24 @@ fn templates_match_v1() {
             3,
             "3 entradas de diario",
             "book",
+            50,
+        ),
+        (
+            "daily_ledger",
+            Scope::Daily,
+            Metric::LedgerDays,
+            1,
+            "Asienta el día",
+            "feather",
+            15,
+        ),
+        (
+            "weekly_ledger_5",
+            Scope::Weekly,
+            Metric::LedgerDays,
+            5,
+            "Cinco días de cuentas",
+            "receipt",
             50,
         ),
         (

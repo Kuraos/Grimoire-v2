@@ -27,6 +27,9 @@ pub enum Metric {
     DiaryEntries,
     /// Días distintos con sesión de entrenamiento (`local_date`), sin importar cuántas.
     TrainingDays,
+    /// Días de libro: los que pagaron el XP del erario, por día del acto (fase-5-erario.md,
+    /// decisión 5). La v1 contaba asientos en la diaria y días en la semanal; la meta es la misma.
+    LedgerDays,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,9 +64,8 @@ const fn t(
     }
 }
 
-/// Copiadas de `QUEST_TEMPLATES`, en su orden. `daily_ledger` y `weekly_ledger_5` (erario)
-/// entran con su módulo (decisión 2); `weekly_training_3` entró con el entrenamiento (5.7.2).
-pub const TEMPLATES: [QuestTemplate; 7] = {
+/// Copiadas de `QUEST_TEMPLATES`, en su orden.
+pub const TEMPLATES: [QuestTemplate; 9] = {
     use Metric::*;
     use Scope::*;
     [
@@ -119,6 +121,25 @@ pub const TEMPLATES: [QuestTemplate; 7] = {
             3,
             "3 entradas de diario",
             "book",
+            50,
+        ),
+        // dos del erario, sobre el acto de anotar y nunca sobre el monto (v1)
+        t(
+            "daily_ledger",
+            Daily,
+            LedgerDays,
+            1,
+            "Asienta el día",
+            "feather",
+            15,
+        ),
+        t(
+            "weekly_ledger_5",
+            Weekly,
+            LedgerDays,
+            5,
+            "Cinco días de cuentas",
+            "receipt",
             50,
         ),
         // una sola de entrenamiento, semanal y sobre presentarse: una diaria empujaría a entrenar

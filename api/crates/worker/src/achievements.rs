@@ -33,7 +33,8 @@ const COUNTS: &str = "SELECT \
      (SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(DISTINCT kind) AS n \
        FROM training_sessions GROUP BY date(local_date, 'weekday 0', '-6 days'))) \
        AS training_kinds_best_week, \
-     (SELECT COUNT(*) FROM strength_goals WHERE achieved_at IS NOT NULL) AS strength_goals";
+     (SELECT COUNT(*) FROM strength_goals WHERE achieved_at IS NOT NULL) AS strength_goals, \
+     (SELECT COUNT(*) FROM xp_log WHERE source = 'ledger_day') AS ledger_days";
 
 #[derive(Deserialize)]
 struct CatalogRow {
@@ -59,6 +60,7 @@ struct CountsRow {
     training_month_days: u32,
     training_kinds_best_week: u32,
     strength_goals: u32,
+    ledger_days: u32,
 }
 
 #[derive(Serialize)]
@@ -97,6 +99,10 @@ pub async fn list(State(s): State<AppState>) -> Result<Json<Vec<AchievementOut>>
         training_month_days: c.training_month_days,
         training_kinds_best_week: c.training_kinds_best_week,
         strength_goals: c.strength_goals,
+        ledger_days: c.ledger_days,
+        // sus tablas llegan con la migración 0014 (5.8.3); se cuentan desde la 5.8.4
+        months_closed: 0,
+        relics: 0,
     };
     let out = res[0]
         .results::<CatalogRow>()?
@@ -251,5 +257,19 @@ mod tests {
                 2
             )
         );
+    }
+
+    #[test]
+    fn ledger_days_are_the_paid_ones() {
+        let c = db();
+        c.execute_batch(
+            "INSERT INTO xp_log (id, source, source_id, amount, created_at) VALUES \
+               ('1', 'ledger_day', '2026-12-14', 5, 'x'), \
+               ('2', 'ledger_day', '2026-12-15', 5, 'x'), \
+               ('3', 'training_day', '2026-12-16', 5, 'x');",
+        )
+        .unwrap();
+        let days: u32 = c.query_row(COUNTS, [], |r| r.get("ledger_days")).unwrap();
+        assert_eq!(days, 2);
     }
 }

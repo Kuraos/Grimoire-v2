@@ -263,6 +263,89 @@ pub fn earned_on_strength_goal(f: StrengthGoalFacts) -> Vec<&'static str> {
         .collect()
 }
 
+/// Lo que hay que saber después de un asiento que pagó el día. Los demás no cambian la cuenta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LedgerDayFacts {
+    /// Nivel con el XP del día ya sumado.
+    pub level: u32,
+    /// Días de libro pagados en total, con este incluido. La v1 contaba días de los asientos que
+    /// seguían existiendo: borrar uno podía quitar un día ya pagado (fila 90).
+    pub days: u32,
+}
+
+pub const FIRST_ENTRY: &str = "first_entry";
+pub const LEDGER_30: &str = "ledger_30";
+pub const LEDGER_180: &str = "ledger_180";
+const LEDGER_DAYS: [(u32, &str); 3] = [(1, FIRST_ENTRY), (30, LEDGER_30), (180, LEDGER_180)];
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel y luego días. Sobre la práctica de
+/// anotar, nunca sobre el monto.
+pub fn earned_on_ledger_day(f: LedgerDayFacts) -> Vec<&'static str> {
+    LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .chain(LEDGER_DAYS.iter().filter(|(min, _)| f.days >= *min))
+        .map(|(_, key)| *key)
+        .collect()
+}
+
+/// Lo que hay que saber después de cerrar un mes por primera vez. Editar un cierre no revisa
+/// logros (v1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonthCloseFacts {
+    /// Nivel con el XP del cierre ya sumado.
+    pub level: u32,
+    /// Meses cerrados en total, con este incluido.
+    pub months_closed: u32,
+    /// Algún cierre, este incluido, congeló 0 asientos sin partida. Se mira la cifra del cierre, no
+    /// la de hoy: no se gana ni se pierde después (v1).
+    pub any_clean: bool,
+}
+
+pub const CLOSED_BOOKS: &str = "closed_books";
+pub const FULL_LEDGER: &str = "full_ledger";
+const CLOSED_BOOKS_MONTHS: u32 = 3;
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel, cierres y cierre limpio.
+pub fn earned_on_month_close(f: MonthCloseFacts) -> Vec<&'static str> {
+    let mut earned: Vec<&'static str> = LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .map(|(_, key)| *key)
+        .collect();
+    if f.months_closed >= CLOSED_BOOKS_MONTHS {
+        earned.push(CLOSED_BOOKS);
+    }
+    if f.any_clean {
+        earned.push(FULL_LEDGER);
+    }
+    earned
+}
+
+/// Lo que hay que saber después de sellar una reliquia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelicFacts {
+    /// Nivel con el XP de la reliquia ya sumado.
+    pub level: u32,
+    /// Reliquias selladas en total, archivadas incluidas y con esta: no se pierden por sacar el
+    /// dinero después (v1).
+    pub sealed_relics: u32,
+}
+
+pub const FIRST_RELIC: &str = "first_relic";
+pub const RELIC_HOARD: &str = "relic_hoard";
+const RELICS: [(u32, &str); 2] = [(1, FIRST_RELIC), (3, RELIC_HOARD)];
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel y luego reliquias.
+pub fn earned_on_relic(f: RelicFacts) -> Vec<&'static str> {
+    LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .chain(RELICS.iter().filter(|(min, _)| f.sealed_relics >= *min))
+        .map(|(_, key)| *key)
+        .collect()
+}
+
 const DISCIPLINE_DAYS: u64 = 7;
 
 /// Primer día que mira `total_discipline`.
@@ -312,12 +395,18 @@ pub struct Metrics {
     pub training_kinds_best_week: u32,
     /// Metas de fuerza selladas, archivadas incluidas.
     pub strength_goals: u32,
+    /// Días de libro pagados.
+    pub ledger_days: u32,
+    /// Meses del erario cerrados.
+    pub months_closed: u32,
+    /// Reliquias selladas, archivadas incluidas.
+    pub relics: u32,
 }
 
 type Metric = fn(&Metrics) -> u32;
 
 /// Clave → métrica y meta, como `PROGRESS_METRICS` de la v1.
-const PROGRESS: [(&str, Metric, u32); 24] = [
+const PROGRESS: [(&str, Metric, u32); 30] = [
     ("first_blood", |m| m.habit_logs, 1),
     ("iron_constancy", |m| m.max_streak, 7),
     ("iron_month", |m| m.max_streak, 30),
@@ -346,24 +435,22 @@ const PROGRESS: [(&str, Metric, u32); 24] = [
     (TRIATHLETE, |m| m.training_kinds_best_week, TRIATHLETE_KINDS),
     (FIRST_STRENGTH_GOAL, |m| m.strength_goals, 1),
     (STRENGTH_GOAL_HOARD, |m| m.strength_goals, 3),
+    (FIRST_ENTRY, |m| m.ledger_days, 1),
+    (LEDGER_30, |m| m.ledger_days, 30),
+    (LEDGER_180, |m| m.ledger_days, 180),
+    (CLOSED_BOOKS, |m| m.months_closed, CLOSED_BOOKS_MONTHS),
+    (FIRST_RELIC, |m| m.relics, 1),
+    (RELIC_HOARD, |m| m.relics, 3),
     // los de `NOT_PORTED` entran aquí con su métrica cuando se porte su módulo
 ];
 
 /// Sí o no: media barra sería una cifra inventada (v1, comentario de `PROGRESS_METRICS`).
 #[cfg(test)] // solo lo comprueba `every_catalog_key_is_decided`
-const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, "full_ledger"];
+const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, FULL_LEDGER];
 
 /// Su métrica es de un módulo que la v2 todavía no tiene: progreso 0 (decisión 1).
 #[cfg(test)]
-const NOT_PORTED: [&str; 7] = [
-    "introspection",
-    "first_entry",
-    "ledger_30",
-    "ledger_180",
-    "closed_books",
-    "first_relic",
-    "relic_hoard",
-];
+const NOT_PORTED: [&str; 1] = ["introspection"];
 
 /// Progreso en [0, 1] de un logro: 1 si está desbloqueado; si no, `min(1, valor / meta)`, o 0
 /// si no tiene métrica (v1: `routers/achievements.py::list_achievements`).
@@ -525,6 +612,9 @@ mod tests {
             training_month_days: 31,
             training_kinds_best_week: 3,
             strength_goals: 500,
+            ledger_days: 500,
+            months_closed: 500,
+            relics: 500,
         };
         for key in ["total_discipline", "project_master", "full_ledger"] {
             assert_eq!(progress(key, false, &x), 0.0, "{key}");
@@ -566,6 +656,63 @@ mod tests {
         assert_eq!(progress("triathlete", false, &x), 2.0 / 3.0);
         assert_eq!(progress("first_strength_goal", false, &x), 1.0);
         assert_eq!(progress("strength_goal_hoard", false, &x), 2.0 / 3.0);
+    }
+
+    #[test]
+    fn ledger_metrics_feed_the_erario_achievements() {
+        let x = Metrics {
+            ledger_days: 45,
+            months_closed: 1,
+            relics: 2,
+            ..m()
+        };
+        assert_eq!(progress("first_entry", false, &x), 1.0);
+        assert_eq!(progress("ledger_30", false, &x), 1.0);
+        assert_eq!(progress("ledger_180", false, &x), 0.25);
+        assert_eq!(progress("closed_books", false, &x), 1.0 / 3.0);
+        assert_eq!(progress("first_relic", false, &x), 1.0);
+        assert_eq!(progress("relic_hoard", false, &x), 2.0 / 3.0);
+    }
+
+    #[test]
+    fn ledger_days_unlock_by_practice() {
+        let at = |level, days| earned_on_ledger_day(LedgerDayFacts { level, days });
+        assert_eq!(at(1, 1), ["first_entry"]);
+        assert_eq!(at(1, 29), ["first_entry"]);
+        assert_eq!(at(1, 30), ["first_entry", "ledger_30"]);
+        assert_eq!(at(1, 179), ["first_entry", "ledger_30"]);
+        assert_eq!(
+            at(5, 180),
+            ["ascension", "first_entry", "ledger_30", "ledger_180"]
+        );
+    }
+
+    #[test]
+    fn closing_months_unlocks_three_and_a_clean_one() {
+        let at = |level, months_closed, any_clean| {
+            earned_on_month_close(MonthCloseFacts {
+                level,
+                months_closed,
+                any_clean,
+            })
+        };
+        assert!(at(1, 2, false).is_empty());
+        assert_eq!(at(1, 3, false), ["closed_books"]);
+        assert_eq!(at(1, 1, true), ["full_ledger"]);
+        assert_eq!(at(5, 3, true), ["ascension", "closed_books", "full_ledger"]);
+    }
+
+    #[test]
+    fn sealed_relics_unlock_one_and_three() {
+        let at = |level, sealed_relics| {
+            earned_on_relic(RelicFacts {
+                level,
+                sealed_relics,
+            })
+        };
+        assert_eq!(at(1, 1), ["first_relic"]);
+        assert_eq!(at(1, 2), ["first_relic"]);
+        assert_eq!(at(5, 3), ["ascension", "first_relic", "relic_hoard"]);
     }
 
     #[test]

@@ -9,6 +9,8 @@ use chrono::NaiveDate;
 
 use crate::calendar::is_hex_color;
 
+pub mod month;
+
 /// Tope de un monto, en pesos (fila 91): miles de asientos en el tope siguen dentro del entero
 /// seguro de JavaScript (2^53 − 1), que era el tope de la v1 para cada uno.
 pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
