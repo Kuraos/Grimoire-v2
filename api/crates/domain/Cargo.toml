@@ -7,6 +7,8 @@ edition.workspace = true
 chrono.workspace = true
 # UID sintético de un VEVENT sin UID, el mismo hash que la v1 (`ics._synthetic_uid`)
 sha1 = { version = "0.10", default-features = false }
+# id de ejercicio: UUID v5 del nombre (fase-5-entrenamiento.md, decisión 3); la misma versión del worker
+uuid = { version = "1.29", default-features = false, features = ["v5"] }
 
 [dev-dependencies]
 # solo para leer los goldens de la v1 en los tests

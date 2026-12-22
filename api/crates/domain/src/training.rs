@@ -1,0 +1,405 @@
+//! Entrenamiento: sesiones, series, metas de fuerza y medidas del cuerpo (v1:
+//! `routers/training.py`, `constants.py`; `docs/tasks/fase-5-entrenamiento.md`).
+//!
+//! La tesis de la v1 se porta tal cual: el XP premia asentar, nunca la carga. Un récord se dibuja
+//! y no paga; el peso corporal no da XP, racha ni logro. Pesos en gramos y distancias en metros,
+//! siempre enteros; todo lo derivado (1RM, ritmo, volumen, tendencia) se calcula, no se guarda.
+
+use chrono::{Duration, NaiveDate};
+use uuid::Uuid;
+
+// Techos de cordura de la v1 (`constants.py`): filtran erratas, no son límites físicos.
+pub const MAX_WEIGHT_G: i64 = 1_000_000;
+pub const MAX_REPS: u32 = 1000;
+pub const MAX_DISTANCE_M: i64 = 1_000_000;
+pub const MAX_DURATION_S: i64 = 86_400;
+/// Series por sesión: acota la escritura con `json_each` y los 10 ms de CPU (plan, 5.7.1).
+pub const MAX_SETS: usize = 100;
+/// Por encima, Epley se marca como poco fiable (v1: `EPLEY_CONFIDENT_REPS`).
+pub const EPLEY_CONFIDENT_REPS: u32 = 10;
+/// XP de dejar el entrenamiento asentado, una vez por día del acto (v1: `BASE_XP`).
+pub const TRAINING_DAY_XP: i64 = 5;
+/// XP plano de una meta de fuerza sellada (v1: `BASE_XP["strength_goal_achieved"]`).
+pub const STRENGTH_GOAL_XP: i64 = 50;
+/// Días hacia atrás que vale el día del acto (`logged_on`), la gracia del ADR 0005 (decisión 6).
+pub const LOGGED_ON_GRACE_DAYS: i64 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Strength,
+    Hema,
+    Cardio,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "strength" => Some(Self::Strength),
+            "hema" => Some(Self::Hema),
+            "cardio" => Some(Self::Cardio),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Strength => "strength",
+            Self::Hema => "hema",
+            Self::Cardio => "cardio",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardioKind {
+    Run,
+    Bike,
+    Other,
+}
+
+impl CardioKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "run" => Some(Self::Run),
+            "bike" => Some(Self::Bike),
+            "other" => Some(Self::Other),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::Bike => "bike",
+            Self::Other => "other",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BodyMetricKind {
+    Weight,
+    Waist,
+    Chest,
+    Arm,
+    Thigh,
+    Hip,
+}
+
+impl BodyMetricKind {
+    pub const ALL: [Self; 6] = [
+        Self::Weight,
+        Self::Waist,
+        Self::Chest,
+        Self::Arm,
+        Self::Thigh,
+        Self::Hip,
+    ];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Weight => "weight",
+            Self::Waist => "waist",
+            Self::Chest => "chest",
+            Self::Arm => "arm",
+            Self::Thigh => "thigh",
+            Self::Hip => "hip",
+        }
+    }
+
+    /// Unidad canónica; `value_milli` son milésimas de ella (v1: `BODY_METRIC_UNITS`).
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Weight => "kg",
+            _ => "cm",
+        }
+    }
+}
+
+/// Grupo muscular: constante, sin tabla (decisión 2). La clave va en `exercises.muscle_group`;
+/// el color lo pone la app con un token `--gr-cat-*`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MuscleGroup {
+    pub key: &'static str,
+    pub name: &'static str,
+}
+
+/// En el orden de `MUSCLE_GROUP_DEFAULTS` de la v1.
+pub const MUSCLE_GROUPS: [MuscleGroup; 6] = [
+    MuscleGroup {
+        key: "legs",
+        name: "Pierna",
+    },
+    MuscleGroup {
+        key: "back",
+        name: "Espalda",
+    },
+    MuscleGroup {
+        key: "chest",
+        name: "Pecho",
+    },
+    MuscleGroup {
+        key: "shoulders",
+        name: "Hombro",
+    },
+    MuscleGroup {
+        key: "arms",
+        name: "Brazo",
+    },
+    MuscleGroup {
+        key: "core",
+        name: "Core",
+    },
+];
+
+pub fn muscle_group(key: &str) -> Option<&'static MuscleGroup> {
+    MUSCLE_GROUPS.iter().find(|g| g.key == key)
+}
+
+/// Una serie: solo en sesiones de fuerza. Un peso de 0 es legítimo (dominada sin lastre).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Set {
+    pub exercise_id: String,
+    pub reps: u32,
+    pub weight_g: i64,
+    pub rpe: Option<u8>,
+}
+
+/// Una sesión tal como llega, para validarla entera.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionFields<'a> {
+    pub kind: Kind,
+    pub local_date: NaiveDate,
+    pub duration_s: Option<i64>,
+    pub intensity: Option<u8>,
+    pub techniques: Option<&'a str>,
+    pub cardio_kind: Option<CardioKind>,
+    pub distance_m: Option<i64>,
+    pub sets: &'a [Set],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvalidSession {
+    /// Posterior a hoy (fila 71).
+    FutureDate,
+    Duration,
+    Intensity,
+    Distance,
+    /// Distancia o tipo de cardio fuera de cardio.
+    CardioFieldsOutsideCardio,
+    /// Intensidad o técnicas fuera de HEMA.
+    HemaFieldsOutsideHema,
+    /// Series fuera de fuerza.
+    SetsOutsideStrength,
+    TooManySets,
+    Reps,
+    Weight,
+    Rpe,
+}
+
+impl InvalidSession {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::FutureDate => "la fecha de la sesión no puede ser posterior a hoy",
+            Self::Duration => "la duración debe estar entre 1 s y 24 h",
+            Self::Intensity => "la intensidad debe estar entre 1 y 5",
+            Self::Distance => "la distancia debe estar entre 0 y 1000 km",
+            Self::CardioFieldsOutsideCardio => {
+                "distancia y tipo de cardio solo valen en una sesión de cardio"
+            }
+            Self::HemaFieldsOutsideHema => "intensidad y técnicas solo valen en una sesión de HEMA",
+            Self::SetsOutsideStrength => "solo una sesión de fuerza lleva series",
+            Self::TooManySets => "una sesión admite como máximo 100 series",
+            Self::Reps => "las repeticiones deben estar entre 1 y 1000",
+            Self::Weight => "el peso debe estar entre 0 y 1000 kg",
+            Self::Rpe => "el RPE debe estar entre 1 y 10",
+        }
+    }
+}
+
+/// Las reglas de `_validate_session`, `_replace_sets` y los `Field` de la v1, más la fecha
+/// futura (fila 71). Un campo de otra modalidad se rechaza si viene, aunque sea 0 o vacío: la
+/// v1 dejaba pasar `distance_m: 0` o `techniques: ""` en fuerza por ser falsos en Python.
+pub fn validate_session(s: &SessionFields, today: NaiveDate) -> Result<(), InvalidSession> {
+    use InvalidSession::*;
+    if s.local_date > today {
+        return Err(FutureDate);
+    }
+    if s.duration_s
+        .is_some_and(|d| !(1..=MAX_DURATION_S).contains(&d))
+    {
+        return Err(Duration);
+    }
+    if s.intensity.is_some_and(|i| !(1..=5).contains(&i)) {
+        return Err(Intensity);
+    }
+    if s.distance_m
+        .is_some_and(|d| !(0..=MAX_DISTANCE_M).contains(&d))
+    {
+        return Err(Distance);
+    }
+    if s.kind != Kind::Cardio && (s.distance_m.is_some() || s.cardio_kind.is_some()) {
+        return Err(CardioFieldsOutsideCardio);
+    }
+    if s.kind != Kind::Hema && (s.intensity.is_some() || s.techniques.is_some()) {
+        return Err(HemaFieldsOutsideHema);
+    }
+    if s.kind != Kind::Strength && !s.sets.is_empty() {
+        return Err(SetsOutsideStrength);
+    }
+    if s.sets.len() > MAX_SETS {
+        return Err(TooManySets);
+    }
+    for set in s.sets {
+        if !(1..=MAX_REPS).contains(&set.reps) {
+            return Err(Reps);
+        }
+        if !(0..=MAX_WEIGHT_G).contains(&set.weight_g) {
+            return Err(Weight);
+        }
+        if set.rpe.is_some_and(|r| !(1..=10).contains(&r)) {
+            return Err(Rpe);
+        }
+    }
+    Ok(())
+}
+
+/// `num / den` redondeado con mitades hacia arriba, para `num >= 0` y `den > 0` (fila 73).
+fn div_round(num: i64, den: i64) -> i64 {
+    (2 * num + den) / (2 * den)
+}
+
+/// 1RM estimado por Epley, en gramos: `peso × (1 + reps/30)`. Con una repetición (o menos) es el
+/// peso mismo: la fórmula inflaría un 3,3 % justo la máxima medida (v1: `estimated_1rm_g`).
+pub fn epley_g(weight_g: i64, reps: u32) -> i64 {
+    if reps <= 1 {
+        return weight_g;
+    }
+    div_round(weight_g * (30 + i64::from(reps)), 30)
+}
+
+/// La estimación de Epley deja de ser fiable por encima de diez repeticiones; se marca, no se
+/// oculta.
+pub fn low_confidence(reps: u32) -> bool {
+    reps > EPLEY_CONFIDENT_REPS
+}
+
+/// Segundos por kilómetro, o `None` sin distancia (una cinta) o sin duración: sin la guarda, una
+/// distancia de 0 divide entre cero (v1: `_pace_s_per_km`).
+pub fn pace_s_per_km(distance_m: Option<i64>, duration_s: Option<i64>) -> Option<i64> {
+    match (distance_m, duration_s) {
+        (Some(dist), Some(dur)) if dist > 0 && dur > 0 => Some(div_round(dur * 1000, dist)),
+        _ => None,
+    }
+}
+
+/// Volumen de fuerza: Σ reps × gramos.
+pub fn volume_g(sets: &[Set]) -> i64 {
+    sets.iter().map(|s| i64::from(s.reps) * s.weight_g).sum()
+}
+
+/// Día al que se le paga el XP del entrenamiento: el del acto (`logged_on`, el día local en que
+/// se pulsó guardar), si está dentro de la gracia; si no, hoy. Nunca el de la sesión: anotar de
+/// una sentada las sesiones de la semana pasada es un día de constancia, no cuatro (decisión 6).
+pub fn training_day(logged_on: NaiveDate, today: NaiveDate) -> NaiveDate {
+    let earliest = today - Duration::days(LOGGED_ON_GRACE_DAYS);
+    if (earliest..=today).contains(&logged_on) {
+        logged_on
+    } else {
+        today
+    }
+}
+
+/// Una meta de fuerza, con lo que decide si se sella.
+#[derive(Debug, Clone, Copy)]
+pub struct Goal<'a> {
+    pub exercise_id: &'a str,
+    pub target_weight_g: i64,
+    pub target_reps: u32,
+    pub sealed: bool,
+    pub archived: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvalidGoal {
+    Weight,
+    Reps,
+}
+
+impl InvalidGoal {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Weight => "el peso objetivo debe estar entre 0 y 1000 kg",
+            Self::Reps => "las repeticiones objetivo deben estar entre 1 y 1000",
+        }
+    }
+}
+
+/// Los `Field` de `StrengthGoalCreate` en la v1.
+pub fn validate_goal(target_weight_g: i64, target_reps: u32) -> Result<(), InvalidGoal> {
+    if !(0..=MAX_WEIGHT_G).contains(&target_weight_g) {
+        return Err(InvalidGoal::Weight);
+    }
+    if !(1..=MAX_REPS).contains(&target_reps) {
+        return Err(InvalidGoal::Reps);
+    }
+    Ok(())
+}
+
+fn qualifies(goal: &Goal, set: &Set) -> bool {
+    set.exercise_id == goal.exercise_id && set.reps >= goal.target_reps
+}
+
+/// ¿Las series **de esta escritura** sellan la meta? Hace falta una serie del ejercicio con al
+/// menos `target_reps` repeticiones y `target_weight_g` gramos (fila 68): la v1 miraba el mejor
+/// de todo el historial, y una serie de 10 kg sellaba una meta de 50 si antes se habían
+/// levantado 70. Una meta sellada o archivada no se vuelve a sellar.
+pub fn goal_reached(goal: &Goal, new_sets: &[Set]) -> bool {
+    !goal.sealed
+        && !goal.archived
+        && new_sets
+            .iter()
+            .any(|s| qualifies(goal, s) && s.weight_g >= goal.target_weight_g)
+}
+
+/// Progreso mostrado: el mejor peso entre las series del ejercicio con al menos `target_reps`, y
+/// cuántas califican (v1: `_goal_progress`). El contador importa: una meta de 0 kg se cumpliría
+/// sola con cero series si solo se mirara el peso.
+pub fn goal_progress(goal: &Goal, sets: &[Set]) -> (i64, u32) {
+    sets.iter()
+        .filter(|s| qualifies(goal, s))
+        .fold((0, 0), |(best, n), s| (best.max(s.weight_g), n + 1))
+}
+
+/// Media móvil de las cuatro últimas medidas (con menos al principio), entera con mitades hacia
+/// arriba (v1: `body_metric_series`; fila 73). `values` en orden de fecha.
+pub fn body_trend(values: &[i64]) -> Vec<i64> {
+    (0..values.len())
+        .map(|i| {
+            let window = &values[i.saturating_sub(3)..=i];
+            div_round(window.iter().sum(), window.len() as i64)
+        })
+        .collect()
+}
+
+/// Clave de un nombre de ejercicio: recortado y en minúsculas, como la v1
+/// (`func.lower(name) == name.strip().lower()`). `None` si queda vacío.
+pub fn normalize_name(raw: &str) -> Option<String> {
+    let key = raw.trim().to_lowercase();
+    (!key.is_empty()).then_some(key)
+}
+
+/// Id de un ejercicio: UUID v5 de su nombre normalizado (decisión 3). El mismo nombre da el
+/// mismo id en cualquier dispositivo, con o sin conexión; la app lo calcula igual con `uuid`
+/// de npm (`v5("urn:grimoire:exercise:" + clave, v5.URL)`).
+pub fn exercise_id(raw: &str) -> Option<Uuid> {
+    let key = normalize_name(raw)?;
+    Some(Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("urn:grimoire:exercise:{key}").as_bytes(),
+    ))
+}

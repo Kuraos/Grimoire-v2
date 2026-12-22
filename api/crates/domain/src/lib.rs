@@ -12,5 +12,6 @@ pub mod quests;
 pub mod reviews;
 pub mod stats;
 pub mod tasks;
+pub mod training;
 pub mod user;
 pub mod xp;
