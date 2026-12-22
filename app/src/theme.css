@@ -152,6 +152,10 @@
   color: var(--gr-ink-bright);
   text-wrap: balance;
 }
+/* Una palabra de 13 letras o más («ENTRENAMIENTO», 337px a 34px) baja a 28px: mide 278px. */
+.gr-title-module--larga {
+  font-size: 28px;
+}
 @media (min-width: 1024px) {
   .gr-title-module {
     font-size: 44px;

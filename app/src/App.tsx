@@ -19,6 +19,7 @@ import Achievements from "./pages/Achievements";
 import Stats from "./pages/Stats";
 import WeeklyReview from "./pages/WeeklyReview";
 import Calendar from "./pages/Calendar";
+import Training from "./pages/Training";
 import { SettingsModal } from "./components/layout/SettingsModal";
 import { userActions } from "./api/user";
 import Home from "./pages/Home";
@@ -47,7 +48,7 @@ function Pendiente({ titulo }: { titulo: string }) {
 }
 
 const PENDIENTES: [string, string][] = [
-  ["/entrenamiento", "Entrenamiento"], ["/erario", "Erario"],
+  ["/erario", "Erario"],
 ];
 
 /** La isla muestra el tiempo: lee el reloj aquí dentro, para que el segundo redibuje la isla y no
@@ -118,6 +119,7 @@ export default function App() {
                 <Route path="/pomodoro" element={<Pomodoro />} />
                 <Route path="/diario" element={<Diary />} />
                 <Route path="/calendario" element={<Calendar />} />
+                <Route path="/entrenamiento" element={<Training />} />
                 <Route path="/logros" element={<Achievements />} />
                 <Route path="/estadisticas" element={<Stats />} />
                 <Route path="/revision" element={<WeeklyReview />} />

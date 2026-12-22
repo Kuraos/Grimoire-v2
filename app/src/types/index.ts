@@ -570,37 +570,32 @@ export interface MuscleGroup {
   icon: string;
 }
 
+/** Un ejercicio. El id es el UUID v5 de su nombre normalizado (decisión 3). */
 export interface Exercise {
-  id: number;
+  id: string;
   name: string;
-  muscle_group_id: number | null;
-  archived: boolean;
-  created_at: string;
+  /** clave del grupo: legs, back, chest, shoulders, arms, core */
+  muscle_group: string | null;
+  /** 0 o 1, como lo guarda D1 */
+  archived: number;
   /** el ejercicio más fácil del que éste viene en la cadena de progresión */
-  progresses_from_id: number | null;
+  progresses_from_id: string | null;
   notes: string | null;
   /** reps (o segundos, en los estáticos) a partir de las cuales se considera dominado */
   mastery_reps: number | null;
+  created_at: string;
 }
 
+/** Una plantilla del catálogo. `items`: [ejercicio, series, reps]. */
 export interface RoutineTemplate {
-  id: number;
   name: string;
-  notes: string | null;
-  items: { exercise_id: number; position: number; sets: number; reps: number }[];
-}
-
-export interface ProgressionHint {
-  exercise_id: number;
-  next_exercise_ids: number[];
-  mastery_reps: number;
-  sessions_ok: number;
+  notes: string;
+  items: [string, number, number][];
 }
 
 export interface TrainingSet {
-  id: number;
-  exercise_id: number;
   position: number;
+  exercise_id: string;
   reps: number;
   weight_g: number;
   rpe: number | null;
@@ -611,9 +606,10 @@ export interface TrainingSet {
 }
 
 export interface TrainingSession {
-  id: number;
+  id: string;
   kind: TrainingKind;
-  occurred_on: string;
+  /** el día de la sesión, `YYYY-MM-DD` (decisión 4) */
+  local_date: string;
   name: string | null;
   duration_s: number | null;
   notes: string | null;
@@ -621,24 +617,29 @@ export interface TrainingSession {
   techniques: string | null;
   cardio_kind: CardioKind | null;
   distance_m: number | null;
-  habit_id: number | null;
-  /** la marca de rito que nació de esta sesión; null si no marcó ninguna */
-  habit_log_id: number | null;
+  habit_id: string | null;
+  /** la marca de hábito que encoló el cliente con esta sesión (decisión 5) */
+  habit_mark_id: string | null;
+  /** esa marca existe en el registro de hábitos */
+  habit_marked: boolean;
   created_at: string;
   sets: TrainingSet[];
-  /** derivados */
-  volume_g: number;
+  /** derivados; `null` en una sesión que todavía está en la cola: no se predicen (decisión 8) */
+  volume_g: number | null;
   set_count: number;
   /** segundos por kilómetro; null sin distancia — no se divide entre cero */
   pace_s_per_km: number | null;
 }
 
+/** Lo que devuelve `POST /training/sessions`; el XP lo lee `summarizeResults`. */
 export interface TrainingSessionCreated {
   session: TrainingSession;
-  xp: XPEventResponse | null;
-  habit_marked: boolean;
-  /** por qué se marcó el rito o por qué no. La razón la sabe el backend. */
-  habit_note: string | null;
+  xp_earned: number;
+  new_xp: number;
+  new_level: number;
+  title: string;
+  leveled_up: boolean;
+  achievements_unlocked: UnlockedAchievement[];
 }
 
 export interface StrengthGoal {
@@ -678,21 +679,42 @@ export interface BodyMetricPoint {
 export interface BodyMetricSeries {
   kind: BodyMetricKind;
   unit: string;
+  /** cuántas medidas hay del tipo, no solo las 90 que llegan */
+  count: number;
   points: BodyMetricPoint[];
 }
 
-export interface TrainingSummary {
-  today: TrainingSession | null;
-  sessions_this_week: number;
-  volume_this_week_g: number;
-  days_this_week: number;
-  /** rito sugerido por modalidad, deducido de la última sesión que eligió uno */
-  suggested_habit: Record<string, number>;
-  weight_unit: "kg" | "lb";
+/** `GET /training` (decisión 7). */
+export interface TrainingData {
+  rubric: {
+    today: TrainingSession | null;
+    sessions_this_week: number;
+    days_this_week: number;
+    volume_this_week_g: number;
+  };
+  /** las 8 últimas */
+  sessions: TrainingSession[];
+  /** dónde sigue la bitácora, para `GET /training/sessions?cursor=` */
+  next_cursor: string | null;
+  exercises: Exercise[];
+  templates: RoutineTemplate[];
+  /** hábito sugerido por modalidad: el de la última sesión que eligió uno */
+  suggested_habit: Record<TrainingKind, string | null>;
+  // metas, pistas, volumen y destacados: se tipan con su vista, en la 5.7.6
+  goals: unknown[];
+  hints: unknown[];
+  volume: unknown[];
+  featured: unknown[];
+}
+
+/** Una página de la bitácora. */
+export interface TrainingSessionsPage {
+  sessions: TrainingSession[];
+  next_cursor: string | null;
 }
 
 export interface ExercisePoint {
-  occurred_on: string;
+  local_date: string;
   top_weight_g: number;
   est_1rm_g: number;
   reps_at_top: number;
@@ -702,7 +724,7 @@ export interface ExercisePoint {
 }
 
 export interface ExerciseProgress {
-  exercise_id: number;
+  exercise_id: string;
   points: ExercisePoint[];
 }
 

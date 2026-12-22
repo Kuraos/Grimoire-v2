@@ -22,10 +22,11 @@ export function PageHeader({ title, context, children, className = "" }: {
   /** Las vistas en rejilla la necesitan para ocupar el ancho completo. */
   className?: string;
 }) {
+  const larga = title.split(" ").some((w) => w.length >= 13);
   return (
     <div className={`card flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5 pl-12 pr-[18px] ${className}`.trim()}>
       <span className="gr-nudo gr-nudo--oro gr-nudo--cabecera" />
-      <h1 className="gr-title-module">{title}</h1>
+      <h1 className={`gr-title-module ${larga ? "gr-title-module--larga" : ""}`.trim()}>{title}</h1>
       {context && (
         <span className="self-end pb-1.5 text-xs italic text-[var(--text-muted)]">{context}</span>
       )}

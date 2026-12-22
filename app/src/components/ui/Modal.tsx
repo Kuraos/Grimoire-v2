@@ -72,7 +72,13 @@ export function useSheetDrag(onClose: () => void) {
  * pantalla angosta»): en teléfono es una hoja inferior que se cierra
  * deslizándola hacia abajo; desde lg:, el modal centrado de la v1.
  */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide }: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Para un formulario con tabla (las series de Entrenamiento): más ancho desde lg:. */
+  wide?: boolean;
+}) {
   const { sheet, handle } = useSheetDrag(onClose);
   return (
     <Overlay onClose={onClose}>
@@ -83,7 +89,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
         {...sheet}
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:max-w-md lg:rounded-lg lg:pb-5"
+        className={`max-h-[85dvh] w-full overflow-y-auto rounded-t-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:rounded-lg lg:pb-5 ${wide ? "lg:max-w-2xl" : "lg:max-w-md"}`}
         style={{ background: "var(--bg-deep)", border: "1px solid var(--border-accent)" }}
         onClick={(e) => e.stopPropagation()}
       >

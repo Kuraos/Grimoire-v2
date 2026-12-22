@@ -30,7 +30,7 @@ export function ExerciseProgress({ points, unit }: {
   const div = unit === "lb" ? 453.59237 : 1000;
   const rows = useMemo(
     () => points.map((p) => ({
-      date: isoDay(p.occurred_on),
+      date: isoDay(p.local_date),
       top: p.top_weight_g / div,
       est: p.est_1rm_g / div,
       record: p.is_record,

@@ -85,6 +85,8 @@ export function persistedQuery(key: readonly unknown[], now: number): boolean {
     const day = String(key[2])
     return day >= bogotaDate(now - (DIARY_DAYS - 1) * DAY_MS) && day <= bogotaDate(now)
   }
+  // solo `GET /training`: ni las páginas de la bitácora ni las curvas (Johan, 2026-12-22)
+  if (key[0] === 'training') return key.length === 1
   return PERSISTED_QUERIES.some((k) => key.join('/').startsWith(k))
 }
 

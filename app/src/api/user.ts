@@ -77,7 +77,8 @@ export function summarizeResults(results: SyncResult[]) {
 }
 
 const isTask = (r: SyncResult) => r.request.path.startsWith('/tasks')
-const isSession = (r: SyncResult) => r.request.path.startsWith('/pomodoro')
+// pomodoro y entrenamiento: las dos cuentan como «sesión»; una que no paga (día ya pagado) no cuenta
+const isSession = (r: SyncResult) => r.request.path.startsWith('/pomodoro') || r.request.path.startsWith('/training/sessions')
 const isEntry = (r: SyncResult) => r.request.path.startsWith('/diary/')
 const isReview = (r: SyncResult) => r.request.path.startsWith('/reviews/')
 const isQuest = (r: SyncResult) => r.request.path.startsWith('/quests/')
