@@ -5,7 +5,7 @@
 //! y no paga; el peso corporal no da XP, racha ni logro. Pesos en gramos y distancias en metros,
 //! siempre enteros; todo lo derivado (1RM, ritmo, volumen, tendencia) se calcula, no se guarda.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{Datelike, Duration, NaiveDate};
 use uuid::Uuid;
@@ -443,6 +443,15 @@ pub fn exercise_id(raw: &str) -> Option<Uuid> {
 /// el siguiente (v1: `HINT_SESSIONS`, `HINT_SETS`). La pista no da XP.
 pub const HINT_SESSIONS: usize = 2;
 pub const HINT_SETS: usize = 3;
+/// Solo cuentan las sesiones de los últimos 90 días (fila 77): tras más tiempo sin el ejercicio,
+/// sugerir subir de variante es mal consejo. La v1 miraba las dos últimas sesiones, fueran de
+/// cuando fueran.
+pub const HINT_WINDOW_DAYS: i64 = 90;
+
+/// Primer día que cuenta para la pista: hace 90 días entra, hace 91 no.
+pub fn hint_window_start(today: NaiveDate) -> NaiveDate {
+    today - Duration::days(HINT_WINDOW_DAYS)
+}
 
 /// Un ejercicio **sin archivar**, con lo que necesita la pista.
 #[derive(Debug, Clone, Copy)]
@@ -641,6 +650,21 @@ pub fn weekly_volume<'a>(
         .map(|(week_start, groups)| VolumeWeek {
             week_start,
             groups: groups.into_iter().map(|((_, g), v)| (g, v)).collect(),
+        })
+        .collect()
+}
+
+// --------------------------------------------------------------------------- plantillas
+
+/// Las plantillas que se pueden usar: todos sus ejercicios existen sin archivar (decisión 2). En la
+/// v1 vivían en tablas que solo creaba el catálogo; aquí son constantes, así que una plantilla se
+/// esconde mientras falte alguno (catálogo sin instalar, o un ejercicio archivado).
+pub fn available_templates(active_exercise_ids: &HashSet<String>) -> Vec<&'static Template> {
+    TEMPLATES
+        .iter()
+        .filter(|t| {
+            t.exercise_ids()
+                .all(|id| active_exercise_ids.contains(&id.to_string()))
         })
         .collect()
 }

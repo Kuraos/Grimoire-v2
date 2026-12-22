@@ -6,11 +6,11 @@
 //! con 200 sin efecto y borrar da 204 aunque no exista. La marca del hábito no se hace aquí: el
 //! cliente la encola aparte (decisión 5).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use grimoire_domain::achievements::{
@@ -18,10 +18,11 @@ use grimoire_domain::achievements::{
 };
 use grimoire_domain::reviews::week_bounds;
 use grimoire_domain::training::{
-    BodyMetricKind, CATALOG, CardioKind, Goal, InvalidSession, Kind, STRENGTH_GOAL_XP,
-    SessionFields, Set, best_month_days, best_week_kinds, epley_g, exercise_id, goal_reached,
-    low_confidence, muscle_group, pace_s_per_km, session_xp, training_day, validate_body_metric,
-    validate_goal, validate_session, volume_g,
+    BodyMetricKind, CATALOG, CardioKind, DaySets, Goal, HintExercise, HintSet, InvalidSession,
+    Kind, STRENGTH_GOAL_XP, SessionFields, Set, VolumeRow, available_templates, best_month_days,
+    best_week_kinds, body_trend, epley_g, exercise_id, exercise_points, goal_reached,
+    hint_window_start, low_confidence, muscle_group, pace_s_per_km, progression_hints, session_xp,
+    training_day, validate_body_metric, validate_goal, validate_session, volume_g, weekly_volume,
 };
 use grimoire_domain::xp::award_xp;
 use serde::{Deserialize, Serialize};
@@ -165,10 +166,13 @@ pub(crate) struct SessionRow {
     habit_id: Option<String>,
     habit_mark_id: Option<String>,
     created_at: String,
+    /// La marca encolada aparte (decisión 5) existe: `LEFT JOIN` lógico con `habit_logs`.
+    habit_marked: i64,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct SetRow {
+    session_id: String,
     position: i64,
     exercise_id: String,
     reps: i64,
@@ -176,7 +180,7 @@ pub(crate) struct SetRow {
     rpe: Option<i64>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct SetOut {
     position: i64,
     exercise_id: String,
@@ -188,7 +192,7 @@ pub struct SetOut {
 }
 
 /// La sesión con sus derivados, que no se guardan (v1: `_session_out`).
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct SessionOut {
     id: String,
     kind: String,
@@ -202,6 +206,7 @@ pub struct SessionOut {
     distance_m: Option<i64>,
     habit_id: Option<String>,
     habit_mark_id: Option<String>,
+    habit_marked: bool,
     created_at: String,
     sets: Vec<SetOut>,
     volume_g: i64,
@@ -251,6 +256,7 @@ pub(crate) fn session_out(s: SessionRow, sets: Vec<SetRow>) -> SessionOut {
         distance_m: s.distance_m,
         habit_id: s.habit_id,
         habit_mark_id: s.habit_mark_id,
+        habit_marked: s.habit_marked != 0,
         created_at: s.created_at,
     }
 }
@@ -487,11 +493,21 @@ pub(crate) const GRANT_GOALS: &str = "INSERT INTO xp_log \
 /// se concedió arriba.
 pub(crate) const PAY_USER: &str = "UPDATE users SET xp = xp + (SELECT COALESCE(SUM(amount), 0) \
      FROM xp_log WHERE id IN (SELECT value FROM json_each(?1))) WHERE id = ?2";
-pub(crate) const SELECT_SESSION: &str = "SELECT id, kind, local_date, name, duration_s, notes, \
-     intensity, techniques, cardio_kind, distance_m, habit_id, habit_mark_id, created_at \
-     FROM training_sessions WHERE id = ?1";
-pub(crate) const SELECT_SETS: &str = "SELECT position, exercise_id, reps, weight_g, rpe \
-     FROM training_sets WHERE session_id = ?1 ORDER BY position";
+/// Las columnas de una sesión, con si su marca de hábito existe. `$where` va tras `FROM … s`.
+macro_rules! session_select {
+    ($where:literal) => {
+        concat!(
+            "SELECT s.id, s.kind, s.local_date, s.name, s.duration_s, s.notes, s.intensity, \
+             s.techniques, s.cardio_kind, s.distance_m, s.habit_id, s.habit_mark_id, s.created_at, \
+             EXISTS (SELECT 1 FROM habit_logs h WHERE h.id = s.habit_mark_id) AS habit_marked \
+             FROM training_sessions s ",
+            $where
+        )
+    };
+}
+pub(crate) const SELECT_SESSION: &str = session_select!("WHERE s.id = ?1");
+pub(crate) const SELECT_SETS: &str = "SELECT session_id, position, exercise_id, reps, weight_g, \
+     rpe FROM training_sets WHERE session_id = ?1 ORDER BY position";
 
 #[derive(Deserialize)]
 struct Amount {
@@ -770,7 +786,7 @@ pub(crate) struct GoalRow {
     archived: i64,
     created_at: String,
     best_weight_g: i64,
-    qualifying_sets: i64,
+    qualifying_sets: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -785,7 +801,9 @@ pub struct GoalOut {
     created_at: String,
     /// Derivados de las series, nunca guardados (`training::goal_progress`).
     best_weight_g: i64,
-    qualifying_sets: i64,
+    /// Solo en las metas de 0 kg, lo único que la UI muestra («N series de 10+ reps»); en las demás
+    /// `null`, para no contarlas en cada lectura.
+    qualifying_sets: Option<i64>,
 }
 
 impl From<GoalRow> for GoalOut {
@@ -811,15 +829,26 @@ pub(crate) const INSERT_GOAL: &str = "INSERT INTO strength_goals \
      (id, exercise_id, target_weight_g, target_reps, deadline, created_at) \
      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM exercises WHERE id = ?2) \
      ON CONFLICT (id) DO NOTHING";
-/// ?1 id. El progreso es `goal_progress` en SQL (MAX y COUNT con el índice de
-/// `training_sets_exercise`), para no traer las series: lo prueba `goal_progress_sql_matches_domain`.
-pub(crate) const SELECT_GOAL: &str = "SELECT g.id, g.exercise_id, g.target_weight_g, \
-     g.target_reps, g.deadline, g.achieved_at, g.archived, g.created_at, \
-     (SELECT COALESCE(MAX(s.weight_g), 0) FROM training_sets s \
-      WHERE s.exercise_id = g.exercise_id AND s.reps >= g.target_reps) AS best_weight_g, \
-     (SELECT COUNT(*) FROM training_sets s \
-      WHERE s.exercise_id = g.exercise_id AND s.reps >= g.target_reps) AS qualifying_sets \
-     FROM strength_goals g WHERE g.id = ?1";
+/// ?1 id. El progreso es `goal_progress` en SQL, para no traer las series: el mejor peso baja por
+/// `training_sets_exercise_weight` y se detiene en la primera serie con reps suficientes; el conteo,
+/// solo en las metas de 0 kg. Lo prueba `goal_progress_sql_matches_domain`.
+macro_rules! goal_select {
+    ($where:literal) => {
+        concat!(
+            "SELECT g.id, g.exercise_id, g.target_weight_g, \
+             g.target_reps, g.deadline, g.achieved_at, g.archived, g.created_at, \
+             COALESCE((SELECT s.weight_g FROM training_sets s \
+              WHERE s.exercise_id = g.exercise_id AND s.reps >= g.target_reps \
+              ORDER BY s.weight_g DESC LIMIT 1), 0) AS best_weight_g, \
+             CASE WHEN g.target_weight_g = 0 THEN (SELECT COUNT(*) FROM training_sets s \
+              WHERE s.exercise_id = g.exercise_id AND s.reps >= g.target_reps) END \
+              AS qualifying_sets \
+             FROM strength_goals g ",
+            $where
+        )
+    };
+}
+pub(crate) const SELECT_GOAL: &str = goal_select!("WHERE g.id = ?1");
 
 #[worker::send]
 pub async fn create_goal(
@@ -1062,6 +1091,560 @@ pub async fn install_catalog(
     ))
 }
 
+// ---------- lecturas (5.7.4, decisión 7) ----------
+
+/// Sesiones de la bitácora en `GET /training` y por página.
+const RECENT_SESSIONS: usize = 8;
+const SESSIONS_PAGE: usize = 50;
+/// Semanas del volumen, días de los ejercicios destacados y cuántos (v1: `stats?weeks=10`, las
+/// 6 fichas de la curva).
+const VOLUME_WEEKS: u32 = 10;
+const FEATURED_DAYS: i64 = 90;
+const FEATURED: usize = 6;
+/// Días de la curva de un ejercicio y medidas de la serie corporal (v1).
+const CURVE_DAYS: usize = 40;
+const METRIC_POINTS: usize = 90;
+
+/// ?1 día y ?2 id del cursor, sin incluirlo · ?3 cuántas. Orden `(local_date DESC, id DESC)`:
+/// estable con dos sesiones el mismo día (ids UUID v7). Va por `training_sessions_date`.
+const SESSIONS_BEFORE: &str = session_select!(
+    "WHERE (s.local_date, s.id) < (?1, ?2) ORDER BY s.local_date DESC, s.id DESC LIMIT ?3"
+);
+/// Las series de esas mismas sesiones (por la clave primaria de `training_sets`).
+const SETS_BEFORE: &str = "SELECT session_id, position, exercise_id, reps, weight_g, rpe \
+     FROM training_sets WHERE session_id IN (SELECT id FROM training_sessions \
+     WHERE (local_date, id) < (?1, ?2) ORDER BY local_date DESC, id DESC LIMIT ?3) \
+     ORDER BY session_id, position";
+/// El cursor de la primera página: después de cualquier fecha posible.
+const TOP: (&str, &str) = ("9999-12-31", "");
+
+const EXERCISES: &str = "SELECT id, name, muscle_group, archived, progresses_from_id, notes, \
+     mastery_reps, created_at FROM exercises ORDER BY name";
+const GOALS: &str = goal_select!("WHERE g.archived = 0 ORDER BY g.id");
+/// ?1 lunes · ?2 domingo
+const WEEK: &str = "SELECT COUNT(*) AS sessions, COUNT(DISTINCT local_date) AS days \
+     FROM training_sessions WHERE local_date BETWEEN ?1 AND ?2";
+/// ?1 primer lunes · ?2 hoy. Volumen por día y grupo; las semanas las arma `weekly_volume`.
+pub(crate) const VOLUME: &str = "SELECT s.local_date, e.muscle_group, \
+     SUM(t.reps * t.weight_g) AS volume_g FROM training_sessions s \
+     CROSS JOIN training_sets t ON t.session_id = s.id JOIN exercises e ON e.id = t.exercise_id \
+     WHERE s.local_date BETWEEN ?1 AND ?2 GROUP BY s.local_date, e.muscle_group";
+/// ?1 primer día · ?2 cuántos. Los ejercicios con más series en los últimos 90 días.
+/// `CROSS JOIN` fija el orden (SQLite lo respeta): sin estadísticas, el planificador empezaba por
+/// `training_sets` para agrupar y las recorría todas.
+pub(crate) const FEATURED_EXERCISES: &str = "SELECT t.exercise_id, COUNT(*) AS sets \
+     FROM training_sessions s CROSS JOIN training_sets t ON t.session_id = s.id \
+     WHERE s.local_date >= ?1 GROUP BY t.exercise_id ORDER BY sets DESC, t.exercise_id LIMIT ?2";
+/// El hábito de la última sesión de cada modalidad que eligió uno (v1: `suggested_habit`), por el
+/// índice parcial `training_sessions_habit`.
+pub(crate) const SUGGESTED: &str = "SELECT \
+     (SELECT habit_id FROM training_sessions WHERE kind = 'strength' AND habit_id IS NOT NULL \
+      ORDER BY local_date DESC, id DESC LIMIT 1) AS strength, \
+     (SELECT habit_id FROM training_sessions WHERE kind = 'hema' AND habit_id IS NOT NULL \
+      ORDER BY local_date DESC, id DESC LIMIT 1) AS hema, \
+     (SELECT habit_id FROM training_sessions WHERE kind = 'cardio' AND habit_id IS NOT NULL \
+      ORDER BY local_date DESC, id DESC LIMIT 1) AS cardio";
+/// ?1 `hint_window_start(hoy)`. Lo que necesita `progression_hints` sin leer el historial entero:
+/// de cada candidato (sin archivar, con dominio y con un sucesor sin archivar), las series de sus 2
+/// últimas sesiones dentro de la ventana de 90 días (fila 77). Parte de las sesiones de la ventana
+/// (`CROSS JOIN` fija el orden) en vez de todas las series de cada candidato; al final, `+` quita
+/// el índice de `exercise_id` para que las series de cada sesión salgan por su clave primaria.
+pub(crate) const HINT_SETS: &str = "WITH cand AS (SELECT DISTINCT p.id FROM exercises c \
+     JOIN exercises p ON p.id = c.progresses_from_id \
+     WHERE c.archived = 0 AND p.archived = 0 AND p.mastery_reps > 0), \
+     last AS (SELECT exercise_id, session_id, local_date FROM (SELECT t.exercise_id, t.session_id, \
+     s.local_date, ROW_NUMBER() OVER (PARTITION BY t.exercise_id \
+     ORDER BY s.local_date DESC, t.session_id DESC) AS rn \
+     FROM training_sessions s CROSS JOIN training_sets t ON t.session_id = s.id \
+     WHERE s.local_date >= ?1 AND t.exercise_id IN (SELECT id FROM cand) \
+     GROUP BY t.exercise_id, t.session_id) \
+     WHERE rn <= 2) \
+     SELECT l.exercise_id, l.session_id, l.local_date, t.reps FROM last l \
+     CROSS JOIN training_sets t ON t.session_id = l.session_id AND +t.exercise_id = l.exercise_id";
+/// Los sucesores que ya tienen alguna serie: esconden la pista de su antecesor.
+pub(crate) const TRAINED_SUCCESSORS: &str = "SELECT c.id FROM exercises c \
+     WHERE c.progresses_from_id IS NOT NULL \
+     AND EXISTS (SELECT 1 FROM training_sets t WHERE t.exercise_id = c.id)";
+
+#[derive(Deserialize)]
+struct WeekRow {
+    sessions: u32,
+    days: u32,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct VolumeSqlRow {
+    pub local_date: String,
+    pub muscle_group: Option<String>,
+    pub volume_g: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct FeaturedRow {
+    exercise_id: String,
+    sets: u32,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Suggested {
+    strength: Option<String>,
+    hema: Option<String>,
+    cardio: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct HintSetRow {
+    pub exercise_id: String,
+    pub session_id: String,
+    pub local_date: String,
+    pub reps: i64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct IdRow {
+    pub id: String,
+}
+
+#[derive(Serialize)]
+pub struct Rubric {
+    /// La última sesión de hoy, si la hay.
+    today: Option<SessionOut>,
+    sessions_this_week: u32,
+    days_this_week: u32,
+    volume_this_week_g: i64,
+}
+
+#[derive(Serialize)]
+pub struct TemplateOut {
+    name: &'static str,
+    notes: &'static str,
+    /// (ejercicio, series, repeticiones objetivo)
+    items: Vec<(String, u32, u32)>,
+}
+
+#[derive(Serialize)]
+pub struct HintOut {
+    exercise_id: String,
+    next_exercise_ids: Vec<String>,
+    mastery_reps: u32,
+    sessions_ok: usize,
+}
+
+#[derive(Serialize)]
+pub struct VolumeWeekOut {
+    week_start: String,
+    groups: Vec<(Option<String>, i64)>,
+}
+
+#[derive(Serialize)]
+pub struct TrainingOut {
+    rubric: Rubric,
+    sessions: Vec<SessionOut>,
+    /// Para `GET /training/sessions?cursor=`: la bitácora sigue tras las 8.
+    next_cursor: Option<String>,
+    exercises: Vec<ExerciseRow>,
+    goals: Vec<GoalOut>,
+    templates: Vec<TemplateOut>,
+    hints: Vec<HintOut>,
+    volume: Vec<VolumeWeekOut>,
+    featured: Vec<FeaturedRow>,
+    suggested_habit: Suggested,
+}
+
+/// Agrupa las series por sesión y arma cada una; corta en `n` y devuelve el cursor si había más.
+fn sessions_page(
+    rows: Vec<SessionRow>,
+    sets: Vec<SetRow>,
+    n: usize,
+) -> (Vec<SessionOut>, Option<String>) {
+    let more = rows.len() > n;
+    let mut by: HashMap<String, Vec<SetRow>> = HashMap::new();
+    for s in sets {
+        by.entry(s.session_id.clone()).or_default().push(s);
+    }
+    let out: Vec<SessionOut> = rows
+        .into_iter()
+        .take(n)
+        .map(|r| {
+            let sets = by.remove(&r.id).unwrap_or_default();
+            session_out(r, sets)
+        })
+        .collect();
+    let cursor = more
+        .then(|| out.last())
+        .flatten()
+        .map(|s| format!("{},{}", s.local_date, s.id));
+    (out, cursor)
+}
+
+pub(crate) fn hints_of(
+    exercises: &[ExerciseRow],
+    sets: &[HintSetRow],
+    trained: &[IdRow],
+) -> Result<Vec<HintOut>, AppError> {
+    let active: Vec<HintExercise> = exercises
+        .iter()
+        .filter(|e| e.archived == 0)
+        .map(|e| HintExercise {
+            id: &e.id,
+            progresses_from: e.progresses_from_id.as_deref(),
+            mastery_reps: e.mastery_reps.and_then(|m| u32::try_from(m).ok()),
+        })
+        .collect();
+    let epoch = NaiveDate::MIN;
+    let mut hint_sets = sets
+        .iter()
+        .map(|s| {
+            Ok(HintSet {
+                exercise_id: &s.exercise_id,
+                session_id: &s.session_id,
+                local_date: date(&s.local_date, "local_date")?,
+                reps: u32::try_from(s.reps).unwrap_or(0),
+            })
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+    // un sucesor entrenado basta con que aparezca: la fecha y las reps no cuentan
+    hint_sets.extend(trained.iter().map(|t| HintSet {
+        exercise_id: &t.id,
+        session_id: "",
+        local_date: epoch,
+        reps: 0,
+    }));
+    Ok(progression_hints(&active, &hint_sets)
+        .into_iter()
+        .map(|h| HintOut {
+            exercise_id: h.exercise_id.to_owned(),
+            next_exercise_ids: h
+                .next_exercise_ids
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
+            mastery_reps: h.mastery_reps,
+            sessions_ok: h.sessions_ok,
+        })
+        .collect())
+}
+
+pub(crate) fn templates_of(exercises: &[ExerciseRow]) -> Vec<TemplateOut> {
+    let active: HashSet<String> = exercises
+        .iter()
+        .filter(|e| e.archived == 0)
+        .map(|e| e.id.clone())
+        .collect();
+    available_templates(&active)
+        .into_iter()
+        .map(|t| TemplateOut {
+            name: t.name,
+            notes: t.notes,
+            items: t
+                .items
+                .iter()
+                .map(|(name, sets, reps)| {
+                    let id = exercise_id(name).map(|u| u.to_string()).unwrap_or_default();
+                    (id, *sets, *reps)
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+pub(crate) fn volume_of(
+    rows: &[VolumeSqlRow],
+    today: NaiveDate,
+) -> Result<Vec<VolumeWeekOut>, AppError> {
+    let rows = rows
+        .iter()
+        .map(|r| {
+            Ok(VolumeRow {
+                local_date: date(&r.local_date, "local_date")?,
+                muscle_group: r.muscle_group.as_deref(),
+                volume_g: r.volume_g,
+            })
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+    Ok(weekly_volume(&rows, today, VOLUME_WEEKS)
+        .into_iter()
+        .map(|w| VolumeWeekOut {
+            week_start: w.week_start.to_string(),
+            groups: w
+                .groups
+                .into_iter()
+                .map(|(g, v)| (g.map(str::to_owned), v))
+                .collect(),
+        })
+        .collect())
+}
+
+/// Todo lo que pinta la palestra al abrir, en un `batch` (v1: once peticiones).
+#[worker::send]
+pub async fn overview(State(s): State<AppState>) -> Result<Json<TrainingOut>, AppError> {
+    let today = today(&s.tz)?;
+    let (monday, sunday) = week_bounds(today);
+    let first_monday = monday - chrono::Duration::weeks(i64::from(VOLUME_WEEKS) - 1);
+    let featured_from = today - chrono::Duration::days(FEATURED_DAYS - 1);
+    let n = (RECENT_SESSIONS + 1) as f64;
+    let res =
+        s.db.batch(vec![
+            query!(&s.db, SESSIONS_BEFORE, TOP.0, TOP.1, n)?,
+            query!(&s.db, SETS_BEFORE, TOP.0, TOP.1, n)?,
+            s.db.prepare(EXERCISES),
+            s.db.prepare(GOALS),
+            query!(&s.db, WEEK, monday.to_string(), sunday.to_string())?,
+            query!(&s.db, VOLUME, first_monday.to_string(), today.to_string())?,
+            query!(
+                &s.db,
+                FEATURED_EXERCISES,
+                featured_from.to_string(),
+                FEATURED as f64
+            )?,
+            s.db.prepare(SUGGESTED),
+            query!(&s.db, HINT_SETS, hint_window_start(today).to_string())?,
+            s.db.prepare(TRAINED_SUCCESSORS),
+        ])
+        .await?;
+    log_d1("GET /training", &res);
+    let (sessions, next_cursor) =
+        sessions_page(res[0].results()?, res[1].results()?, RECENT_SESSIONS);
+    let exercises: Vec<ExerciseRow> = res[2].results()?;
+    let week = one::<WeekRow>(&res[4])?;
+    let volume = volume_of(&res[5].results::<VolumeSqlRow>()?, today)?;
+    // sin fechas futuras (fila 71), la primera de la bitácora es la última de hoy si la hay
+    let today_str = today.to_string();
+    let rubric_today = sessions
+        .first()
+        .filter(|x| x.local_date == today_str)
+        .cloned();
+    let hints = hints_of(
+        &exercises,
+        &res[8].results::<HintSetRow>()?,
+        &res[9].results::<IdRow>()?,
+    )?;
+    let templates = templates_of(&exercises);
+    // `weekly_volume` acaba en la semana de hoy
+    let volume_this_week_g = volume
+        .last()
+        .map(|w| w.groups.iter().map(|(_, v)| v).sum())
+        .unwrap_or(0);
+    Ok(Json(TrainingOut {
+        rubric: Rubric {
+            today: rubric_today,
+            sessions_this_week: week.sessions,
+            days_this_week: week.days,
+            volume_this_week_g,
+        },
+        sessions,
+        next_cursor,
+        exercises,
+        goals: res[3]
+            .results::<GoalRow>()?
+            .into_iter()
+            .map(GoalOut::from)
+            .collect(),
+        templates,
+        hints,
+        volume,
+        featured: res[6].results()?,
+        suggested_habit: one(&res[7])?,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct PageQuery {
+    /// `next_cursor` de la página anterior (o de `GET /training`): `día,id`.
+    cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SessionsPage {
+    sessions: Vec<SessionOut>,
+    next_cursor: Option<String>,
+}
+
+fn parse_cursor(raw: Option<&str>) -> Result<(String, String), AppError> {
+    match raw {
+        None => Ok((TOP.0.to_owned(), TOP.1.to_owned())),
+        Some(c) => {
+            let (day, id) = c
+                .split_once(',')
+                .ok_or_else(|| AppError::Invalid("Cursor inválido".into()))?;
+            Ok((date(day, "Fecha del cursor")?.to_string(), parse_uuid(id)?))
+        }
+    }
+}
+
+/// La bitácora completa, de la más reciente a la más antigua, de 50 en 50.
+#[worker::send]
+pub async fn sessions(
+    State(s): State<AppState>,
+    Query(q): Query<PageQuery>,
+) -> Result<Json<SessionsPage>, AppError> {
+    let (day, id) = parse_cursor(q.cursor.as_deref())?;
+    let n = (SESSIONS_PAGE + 1) as f64;
+    let res =
+        s.db.batch(vec![
+            query!(&s.db, SESSIONS_BEFORE, day, id, n)?,
+            query!(&s.db, SETS_BEFORE, day, id, n)?,
+        ])
+        .await?;
+    log_d1("GET /training/sessions", &res);
+    let (sessions, next_cursor) =
+        sessions_page(res[0].results()?, res[1].results()?, SESSIONS_PAGE);
+    Ok(Json(SessionsPage {
+        sessions,
+        next_cursor,
+    }))
+}
+
+/// ?1 ejercicio. Todas sus series con su día, en orden.
+// ponytail: lee todas las series del ejercicio (cientos con años de historial, ~2 filas leídas
+// por serie); si un ejercicio pasa de unas 2 000, acotar con el récord previo en SQL
+pub(crate) const EXERCISE_SETS: &str = "SELECT s.local_date, t.reps, t.weight_g \
+     FROM training_sets t JOIN training_sessions s ON s.id = t.session_id \
+     WHERE t.exercise_id = ?1 ORDER BY s.local_date";
+
+#[derive(Deserialize)]
+pub(crate) struct DaySetRow {
+    pub local_date: String,
+    pub reps: i64,
+    pub weight_g: i64,
+}
+
+#[derive(Serialize)]
+pub struct PointOut {
+    local_date: String,
+    top_weight_g: i64,
+    est_1rm_g: i64,
+    reps_at_top: u32,
+    low_confidence: bool,
+    is_record: bool,
+}
+
+#[derive(Serialize)]
+pub struct ProgressOut {
+    exercise_id: String,
+    points: Vec<PointOut>,
+}
+
+pub(crate) fn points_of(rows: &[DaySetRow]) -> Result<Vec<PointOut>, AppError> {
+    let mut days: Vec<DaySets> = Vec::new();
+    for r in rows {
+        let d = date(&r.local_date, "local_date")?;
+        let set = (u32::try_from(r.reps).unwrap_or(0), r.weight_g);
+        match days.last_mut() {
+            Some(last) if last.local_date == d => last.sets.push(set),
+            _ => days.push(DaySets {
+                local_date: d,
+                sets: vec![set],
+            }),
+        }
+    }
+    Ok(exercise_points(&days, 0, CURVE_DAYS)
+        .into_iter()
+        .map(|p| PointOut {
+            local_date: p.local_date.to_string(),
+            top_weight_g: p.top_weight_g,
+            est_1rm_g: p.est_1rm_g,
+            reps_at_top: p.reps_at_top,
+            low_confidence: p.low_confidence,
+            is_record: p.is_record,
+        })
+        .collect())
+}
+
+/// La curva de un ejercicio: sus 40 últimos días con series, el récord contra todo su historial
+/// (fila 69).
+#[worker::send]
+pub async fn exercise_progress(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ProgressOut>, AppError> {
+    let id = parse_uuid(&id)?;
+    let res =
+        s.db.batch(vec![
+            query!(&s.db, EXERCISE_EXISTS, id)?,
+            query!(&s.db, EXERCISE_SETS, id)?,
+        ])
+        .await?;
+    log_d1("GET /training/exercises/{id}/progress", &res);
+    if one::<Count>(&res[0])?.v == 0 {
+        return Err(AppError::NotFound("Ejercicio no encontrado"));
+    }
+    Ok(Json(ProgressOut {
+        points: points_of(&res[1].results()?)?,
+        exercise_id: id,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct MetricQuery {
+    kind: Option<String>,
+}
+
+/// ?1 tipo · ?2 cuántas. Las más recientes, por `UNIQUE (kind, measured_on)`.
+pub(crate) const METRIC_SERIES: &str = "SELECT measured_on, value_milli FROM body_metrics \
+     WHERE kind = ?1 ORDER BY measured_on DESC LIMIT ?2";
+pub(crate) const METRIC_COUNT: &str = "SELECT COUNT(*) AS v FROM body_metrics WHERE kind = ?1";
+
+#[derive(Deserialize)]
+pub(crate) struct MetricPointRow {
+    pub measured_on: String,
+    pub value_milli: i64,
+}
+
+#[derive(Serialize)]
+pub struct MetricPointOut {
+    measured_on: String,
+    value_milli: i64,
+    trend_milli: i64,
+}
+
+#[derive(Serialize)]
+pub struct MetricSeries {
+    kind: &'static str,
+    unit: &'static str,
+    /// Medidas anotadas de este tipo, todas.
+    count: u32,
+    points: Vec<MetricPointOut>,
+}
+
+pub(crate) fn metric_points(mut rows: Vec<MetricPointRow>) -> Vec<MetricPointOut> {
+    rows.reverse(); // llegan de la más nueva a la más vieja
+    let trend = body_trend(&rows.iter().map(|r| r.value_milli).collect::<Vec<_>>());
+    rows.into_iter()
+        .zip(trend)
+        .map(|(r, t)| MetricPointOut {
+            measured_on: r.measured_on,
+            value_milli: r.value_milli,
+            trend_milli: t,
+        })
+        .collect()
+}
+
+/// La serie de un tipo (90 medidas, en orden de fecha) con su media móvil de 4. La última medida
+/// es el último punto. Sin `kind`, el peso (v1).
+#[worker::send]
+pub async fn body_metric_series(
+    State(s): State<AppState>,
+    Query(q): Query<MetricQuery>,
+) -> Result<Json<MetricSeries>, AppError> {
+    let raw = q.kind.as_deref().unwrap_or("weight");
+    let kind = BodyMetricKind::parse(raw)
+        .ok_or_else(|| AppError::Invalid(format!("Medida desconocida: «{raw}»")))?;
+    let res =
+        s.db.batch(vec![
+            query!(&s.db, METRIC_SERIES, kind.as_str(), METRIC_POINTS as f64)?,
+            query!(&s.db, METRIC_COUNT, kind.as_str())?,
+        ])
+        .await?;
+    log_d1("GET /training/body-metrics", &res);
+    Ok(Json(MetricSeries {
+        kind: kind.as_str(),
+        unit: kind.unit(),
+        count: one::<Count>(&res[1])?.v,
+        points: metric_points(res[0].results()?),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     //! Las sentencias reales, contra SQLite (D1 es SQLite) con claves foráneas, como D1. Un `batch`
@@ -1089,6 +1672,7 @@ mod tests {
             include_str!("../../../migrations/0010_quest_claims.sql"),
             include_str!("../../../migrations/0011_calendar_events.sql"),
             include_str!("../../../migrations/0012_training.sql"),
+            include_str!("../../../migrations/0013_training_indexes.sql"),
         ))
         .unwrap();
         c
@@ -1714,7 +2298,7 @@ mod tests {
             &mut c,
             &checked(&uuid(1), Kind::Strength, TODAY, TODAY, sets.clone()),
         );
-        let sql = |id: &str| -> (i64, i64) {
+        let sql = |id: &str| -> (i64, Option<i64>) {
             c.query_row(SELECT_GOAL, [id], |r| Ok((r.get(8)?, r.get(9)?)))
                 .unwrap()
         };
@@ -1731,12 +2315,14 @@ mod tests {
             (uuid(102), &dom, 0.0, 10),
         ] {
             let (best, n) = goal_progress(&dom_goal(ex, kg, reps), &sets);
-            assert_eq!(sql(&id), (best, i64::from(n)), "{id}");
+            // el conteo solo viaja en las metas de 0 kg
+            let n = (kg == 0.0).then_some(i64::from(n));
+            assert_eq!(sql(&id), (best, n), "{id}");
         }
-        assert_eq!(sql(&uuid(100)), (90_000, 2));
-        assert_eq!(sql(&uuid(101)), (0, 0));
+        assert_eq!(sql(&uuid(100)), (90_000, None));
+        assert_eq!(sql(&uuid(101)), (0, None));
         // la de 0 kg × 10 se selló con la serie de 10, no con la de 8
-        assert_eq!(sql(&uuid(102)), (0, 1));
+        assert_eq!(sql(&uuid(102)), (0, Some(1)));
         assert!(sealed(&c, &uuid(102)));
     }
 
@@ -1985,6 +2571,562 @@ mod tests {
     }
 
     // ---------------------------------------------------------------- planes de consulta
+
+    // ---------------------------------------------------------------- lecturas (5.7.4)
+
+    fn session_rows(
+        c: &Connection,
+        cursor: (&str, &str),
+        n: i64,
+    ) -> (Vec<SessionRow>, Vec<SetRow>) {
+        let rows = c
+            .prepare(SESSIONS_BEFORE)
+            .unwrap()
+            .query_map(params![cursor.0, cursor.1, n], |r| {
+                Ok(SessionRow {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    local_date: r.get(2)?,
+                    name: r.get(3)?,
+                    duration_s: r.get(4)?,
+                    notes: r.get(5)?,
+                    intensity: r.get(6)?,
+                    techniques: r.get(7)?,
+                    cardio_kind: r.get(8)?,
+                    distance_m: r.get(9)?,
+                    habit_id: r.get(10)?,
+                    habit_mark_id: r.get(11)?,
+                    created_at: r.get(12)?,
+                    habit_marked: r.get(13)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let sets = c
+            .prepare(SETS_BEFORE)
+            .unwrap()
+            .query_map(params![cursor.0, cursor.1, n], |r| {
+                Ok(SetRow {
+                    session_id: r.get(0)?,
+                    position: r.get(1)?,
+                    exercise_id: r.get(2)?,
+                    reps: r.get(3)?,
+                    weight_g: r.get(4)?,
+                    rpe: r.get(5)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        (rows, sets)
+    }
+
+    /// Una página como la arma el handler: pide n + 1 y corta.
+    fn page(c: &Connection, cursor: (&str, &str), n: usize) -> (Vec<SessionOut>, Option<String>) {
+        let (rows, sets) = session_rows(c, cursor, n as i64 + 1);
+        sessions_page(rows, sets, n)
+    }
+
+    #[test]
+    fn the_log_pages_without_gaps_or_repeats() {
+        let mut c = db();
+        let ex = exercise(&c, "Peso muerto");
+        // 7 sesiones en 4 días; el 20 tiene tres y el 18 dos (ids v7: crecen)
+        let days = [
+            "2026-12-15",
+            "2026-12-18",
+            "2026-12-18",
+            "2026-12-20",
+            "2026-12-20",
+            "2026-12-20",
+            "2026-12-21",
+        ];
+        for (i, day) in days.iter().enumerate() {
+            let sets = (0..=i % 3).map(|k| set(&ex, 5, 50.0 + k as f64)).collect();
+            post(
+                &mut c,
+                &checked(&uuid(i as u32 + 1), Kind::Strength, day, day, sets),
+            );
+        }
+        let mut seen = Vec::new();
+        let mut cursor = TOP.0.to_owned() + "," + TOP.1;
+        loop {
+            let (day, id) = cursor.split_once(',').unwrap();
+            let (sessions, next) = page(&c, (day, id), 2);
+            for s in &sessions {
+                // cada sesión lleva sus series, en orden
+                let positions: Vec<i64> = s.sets.iter().map(|x| x.position).collect();
+                assert_eq!(positions, (0..s.set_count as i64).collect::<Vec<_>>());
+                seen.push((s.local_date.clone(), s.id.clone()));
+            }
+            match next {
+                Some(n) => cursor = n,
+                None => break,
+            }
+        }
+        let mut expected: Vec<(String, String)> = days
+            .iter()
+            .enumerate()
+            .map(|(i, d)| ((*d).to_owned(), uuid(i as u32 + 1)))
+            .collect();
+        expected.sort();
+        expected.reverse();
+        assert_eq!(seen, expected);
+        // la página de 2 cortó entre dos sesiones del 20 y siguió sin repetir
+        let (first, next) = page(&c, TOP, 2);
+        assert_eq!(first[1].local_date, "2026-12-20");
+        assert_eq!(next.unwrap(), format!("2026-12-20,{}", uuid(6)));
+        // una página exacta no promete otra
+        assert_eq!(page(&c, TOP, 7).1, None);
+    }
+
+    #[test]
+    fn a_session_knows_if_its_habit_mark_arrived() {
+        let mut c = db();
+        c.execute_batch(
+            "INSERT INTO habits (id, name, category, frequency, created_at) \
+             VALUES ('h', 'Entrenar', 'Cuerpo', 'daily', 't')",
+        )
+        .unwrap();
+        let mut s = checked(&uuid(1), Kind::Hema, TODAY, TODAY, vec![]);
+        s.habit_id = Some("h".into());
+        s.habit_mark_id = Some(uuid(90));
+        post(&mut c, &s);
+        assert!(!page(&c, TOP, 8).0[0].habit_marked);
+        c.execute(
+            "INSERT INTO habit_logs (id, habit_id, local_date, completed_at) VALUES (?1, 'h', ?2, 't')",
+            params![uuid(90), TODAY],
+        )
+        .unwrap();
+        assert!(page(&c, TOP, 8).0[0].habit_marked);
+    }
+
+    fn exercise_rows(c: &Connection) -> Vec<ExerciseRow> {
+        c.prepare(EXERCISES)
+            .unwrap()
+            .query_map([], |r| {
+                Ok(ExerciseRow {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    muscle_group: r.get(2)?,
+                    archived: r.get(3)?,
+                    progresses_from_id: r.get(4)?,
+                    notes: r.get(5)?,
+                    mastery_reps: r.get(6)?,
+                    created_at: r.get(7)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    fn install(c: &Connection) {
+        c.execute(UPSERT_CATALOG, params![catalog_json(), "t"])
+            .unwrap();
+    }
+
+    #[test]
+    fn templates_show_only_with_all_their_exercises_active() {
+        let c = db();
+        assert!(templates_of(&exercise_rows(&c)).is_empty());
+        install(&c);
+        let all = templates_of(&exercise_rows(&c));
+        assert_eq!(all.len(), TEMPLATES.len());
+        // sus ítems llevan el id v5 de cada ejercicio
+        assert_eq!(
+            all[0].items[0].0,
+            TEMPLATES[0].exercise_ids().next().unwrap().to_string()
+        );
+        let id = TEMPLATES[0].exercise_ids().next().unwrap().to_string();
+        c.execute("UPDATE exercises SET archived = 1 WHERE id = ?1", [&id])
+            .unwrap();
+        let names: Vec<&str> = templates_of(&exercise_rows(&c))
+            .iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(!names.contains(&TEMPLATES[0].name));
+    }
+
+    fn hints(c: &Connection) -> Vec<(String, Vec<String>)> {
+        let start = hint_window_start(d(TODAY)).to_string();
+        let sets: Vec<HintSetRow> = c
+            .prepare(HINT_SETS)
+            .unwrap()
+            .query_map([start], |r| {
+                Ok(HintSetRow {
+                    exercise_id: r.get(0)?,
+                    session_id: r.get(1)?,
+                    local_date: r.get(2)?,
+                    reps: r.get(3)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let trained: Vec<IdRow> = c
+            .prepare(TRAINED_SUCCESSORS)
+            .unwrap()
+            .query_map([], |r| Ok(IdRow { id: r.get(0)? }))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        hints_of(&exercise_rows(c), &sets, &trained)
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.exercise_id, h.next_exercise_ids))
+            .collect()
+    }
+
+    #[test]
+    fn a_hint_shows_after_two_mastered_sessions_and_hides_once_the_successor_is_trained() {
+        // v1 `test_progression_hint_needs_two_good_sessions_and_hides_once_advanced`, por SQL
+        let mut c = db();
+        install(&c);
+        let id = |name: &str| exercise_id(name).unwrap().to_string();
+        let (base, next) = (id("Flexión con rodillas apoyadas"), id("Flexión"));
+        let mastery: i64 = c
+            .query_row(
+                "SELECT mastery_reps FROM exercises WHERE id = ?1",
+                [&base],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let good = |n: u32| (0..3).map(|_| set(&base, n, 0.0)).collect::<Vec<_>>();
+        // una sesión vieja floja no cuenta: solo las dos últimas
+        post(
+            &mut c,
+            &checked(&uuid(1), Kind::Strength, "2026-12-01", TODAY, good(1)),
+        );
+        post(
+            &mut c,
+            &checked(
+                &uuid(2),
+                Kind::Strength,
+                "2026-12-08",
+                TODAY,
+                good(mastery as u32),
+            ),
+        );
+        assert!(hints(&c).is_empty(), "una sesión dominada no basta");
+        post(
+            &mut c,
+            &checked(
+                &uuid(3),
+                Kind::Strength,
+                "2026-12-10",
+                TODAY,
+                good(mastery as u32),
+            ),
+        );
+        assert_eq!(hints(&c), [(base.clone(), vec![next.clone()])]);
+        // entrenar el sucesor la esconde
+        post(
+            &mut c,
+            &checked(
+                &uuid(4),
+                Kind::Strength,
+                "2026-12-12",
+                TODAY,
+                vec![set(&next, 3, 0.0)],
+            ),
+        );
+        assert!(hints(&c).is_empty());
+    }
+
+    #[test]
+    fn a_hint_only_sees_sessions_of_the_last_90_days() {
+        // fila 77: hoy 2026-12-22, hace 90 días es el 2026-09-23 (entra) y hace 91 el 22 (no)
+        let id = |name: &str| exercise_id(name).unwrap().to_string();
+        let (base, next) = (id("Flexión con rodillas apoyadas"), id("Flexión"));
+        let run = |older: &str| {
+            let mut c = db();
+            install(&c);
+            let mastery: u32 = c
+                .query_row(
+                    "SELECT mastery_reps FROM exercises WHERE id = ?1",
+                    [&base],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let good = || (0..3).map(|_| set(&base, mastery, 0.0)).collect::<Vec<_>>();
+            post(
+                &mut c,
+                &checked(&uuid(1), Kind::Strength, older, TODAY, good()),
+            );
+            post(
+                &mut c,
+                &checked(&uuid(2), Kind::Strength, "2026-12-20", TODAY, good()),
+            );
+            hints(&c)
+        };
+        assert_eq!(run("2026-09-23"), [(base.clone(), vec![next])]);
+        assert!(run("2026-09-22").is_empty());
+    }
+
+    fn volume_rows(c: &Connection, from: &str, to: &str) -> Vec<VolumeSqlRow> {
+        c.prepare(VOLUME)
+            .unwrap()
+            .query_map([from, to], |r| {
+                Ok(VolumeSqlRow {
+                    local_date: r.get(0)?,
+                    muscle_group: r.get(1)?,
+                    volume_g: r.get(2)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    #[test]
+    fn volume_and_featured_come_from_the_window() {
+        let mut c = db();
+        let banca = exercise(&c, "Banca volumen");
+        c.execute(
+            "UPDATE exercises SET muscle_group = 'chest' WHERE id = ?1",
+            [&banca],
+        )
+        .unwrap();
+        let suelto = exercise(&c, "Sin grupo");
+        // fuera de las 10 semanas (antes del lunes 2026-10-19) y dentro
+        post(
+            &mut c,
+            &checked(
+                &uuid(1),
+                Kind::Strength,
+                "2026-10-18",
+                TODAY,
+                vec![set(&banca, 10, 50.0)],
+            ),
+        );
+        post(
+            &mut c,
+            &checked(
+                &uuid(2),
+                Kind::Strength,
+                "2026-12-21",
+                TODAY,
+                vec![set(&banca, 10, 50.0), set(&suelto, 5, 20.0)],
+            ),
+        );
+        post(
+            &mut c,
+            &checked(
+                &uuid(3),
+                Kind::Strength,
+                TODAY,
+                TODAY,
+                vec![set(&banca, 5, 60.0)],
+            ),
+        );
+        let rows = volume_rows(&c, "2026-10-19", TODAY);
+        let weeks = volume_of(&rows, d(TODAY)).unwrap();
+        assert_eq!(weeks.len(), 10);
+        assert_eq!(weeks[0].week_start, "2026-10-19");
+        let last = weeks.last().unwrap();
+        assert_eq!(last.week_start, "2026-12-21");
+        assert_eq!(
+            last.groups,
+            [(Some("chest".to_owned()), 800_000), (None, 100_000)]
+        );
+        assert!(weeks[..9].iter().all(|w| w.groups.is_empty()));
+        // destacados: más series primero, solo los 90 días
+        let featured: Vec<(String, i64)> = c
+            .prepare(FEATURED_EXERCISES)
+            .unwrap()
+            .query_map(params!["2026-09-24", 6], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(featured, [(banca.clone(), 3), (suelto, 1)]);
+        let featured_recent: Vec<i64> = c
+            .prepare(FEATURED_EXERCISES)
+            .unwrap()
+            .query_map(params!["2026-12-21", 6], |r| r.get(1))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(featured_recent, [2, 1]);
+    }
+
+    #[test]
+    fn the_suggested_habit_is_the_last_one_per_kind() {
+        let mut c = db();
+        c.execute_batch(
+            "INSERT INTO habits (id, name, category, frequency, created_at) VALUES \
+             ('h1', 'a', 'Cuerpo', 'daily', 't'), ('h2', 'b', 'Cuerpo', 'daily', 't')",
+        )
+        .unwrap();
+        let with = |id: u32, kind: Kind, on: &str, habit: Option<&str>| {
+            let mut s = checked(&uuid(id), kind, on, TODAY, vec![]);
+            s.habit_id = habit.map(str::to_owned);
+            s
+        };
+        post(&mut c, &with(1, Kind::Hema, "2026-12-10", Some("h1")));
+        post(&mut c, &with(2, Kind::Hema, "2026-12-12", Some("h2")));
+        post(&mut c, &with(3, Kind::Hema, "2026-12-14", None)); // sin hábito no cuenta
+        post(&mut c, &with(4, Kind::Cardio, "2026-12-14", Some("h1")));
+        let row: (Option<String>, Option<String>, Option<String>) = c
+            .query_row(SUGGESTED, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap();
+        assert_eq!(row, (None, Some("h2".into()), Some("h1".into())));
+    }
+
+    #[test]
+    fn the_curve_marks_records_against_all_history() {
+        // fila 69: con 41 días, el primero de la ventana no es récord si ya se levantó más antes
+        let rows: Vec<DaySetRow> = (0..41)
+            .map(|i| DaySetRow {
+                local_date: (d("2026-01-01") + chrono::Duration::days(i)).to_string(),
+                reps: 5,
+                weight_g: if i == 0 { 100_000 } else { 60_000 + i * 100 },
+            })
+            .collect();
+        let points = points_of(&rows).unwrap();
+        assert_eq!(points.len(), 40);
+        assert_eq!(points[0].local_date, "2026-01-02");
+        assert!(points.iter().all(|p| !p.is_record));
+        // dos series del mismo día son un punto
+        let same = [
+            DaySetRow {
+                local_date: "2026-02-01".into(),
+                reps: 3,
+                weight_g: 80_000,
+            },
+            DaySetRow {
+                local_date: "2026-02-01".into(),
+                reps: 8,
+                weight_g: 80_000,
+            },
+        ];
+        let p = points_of(&same).unwrap();
+        assert_eq!((p.len(), p[0].reps_at_top, p[0].is_record), (1, 8, true));
+    }
+
+    #[test]
+    fn exercise_sets_come_in_date_order() {
+        let mut c = db();
+        let ex = exercise(&c, "Militar curva");
+        post(
+            &mut c,
+            &checked(
+                &uuid(2),
+                Kind::Strength,
+                "2026-12-20",
+                TODAY,
+                vec![set(&ex, 5, 40.0)],
+            ),
+        );
+        post(
+            &mut c,
+            &checked(
+                &uuid(1),
+                Kind::Strength,
+                "2026-12-10",
+                TODAY,
+                vec![set(&ex, 5, 45.0)],
+            ),
+        );
+        let rows: Vec<DaySetRow> = c
+            .prepare(EXERCISE_SETS)
+            .unwrap()
+            .query_map([&ex], |r| {
+                Ok(DaySetRow {
+                    local_date: r.get(0)?,
+                    reps: r.get(1)?,
+                    weight_g: r.get(2)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let p = points_of(&rows).unwrap();
+        assert_eq!(
+            p.iter()
+                .map(|x| (x.local_date.as_str(), x.is_record))
+                .collect::<Vec<_>>(),
+            [("2026-12-10", true), ("2026-12-20", false)]
+        );
+    }
+
+    #[test]
+    fn the_body_series_keeps_the_last_90_in_date_order_with_trend() {
+        // v1 `body_metric_series`: las 90 últimas, ordenadas, media móvil de 4
+        let c = db();
+        for i in 0..95 {
+            c.execute(
+                UPSERT_METRIC,
+                params![
+                    uuid(i),
+                    "weight",
+                    (d("2026-01-01") + chrono::Duration::days(i64::from(i))).to_string(),
+                    80_000 + i64::from(i) * 10,
+                    None::<String>,
+                    "t"
+                ],
+            )
+            .unwrap();
+        }
+        let rows: Vec<MetricPointRow> = c
+            .prepare(METRIC_SERIES)
+            .unwrap()
+            .query_map(params!["weight", 90], |r| {
+                Ok(MetricPointRow {
+                    measured_on: r.get(0)?,
+                    value_milli: r.get(1)?,
+                })
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let points = metric_points(rows);
+        assert_eq!(points.len(), 90);
+        assert_eq!(points[0].measured_on, "2026-01-06");
+        assert_eq!(points[89].value_milli, 80_940);
+        // la ventana arranca dentro de la serie: el primer punto es su propia media
+        assert_eq!(points[0].trend_milli, 80_050);
+        assert_eq!(points[3].trend_milli, 80_065);
+        let n: u32 = c.query_row(METRIC_COUNT, ["weight"], |r| r.get(0)).unwrap();
+        assert_eq!(n, 95);
+    }
+
+    #[test]
+    fn reads_go_by_index() {
+        let c = db();
+        let reads = [
+            ("SESSIONS_BEFORE", SESSIONS_BEFORE),
+            ("SETS_BEFORE", SETS_BEFORE),
+            ("EXERCISES", EXERCISES),
+            ("GOALS", GOALS),
+            ("WEEK", WEEK),
+            ("VOLUME", VOLUME),
+            ("FEATURED_EXERCISES", FEATURED_EXERCISES),
+            ("SUGGESTED", SUGGESTED),
+            ("HINT_SETS", HINT_SETS),
+            ("TRAINED_SUCCESSORS", TRAINED_SUCCESSORS),
+            ("EXERCISE_SETS", EXERCISE_SETS),
+            ("METRIC_SERIES", METRIC_SERIES),
+            ("METRIC_COUNT", METRIC_COUNT),
+        ];
+        for (name, sql) in reads {
+            let plan = plan_of(&c, sql);
+            println!("{name}: {plan}");
+            // `exercises` (alias e, c, p) y `strength_goals` (g: las metas abiertas, unas pocas) son
+            // pequeñas y se recorren a propósito
+            for scan in plan.split(" | ").filter(|l| l.starts_with("SCAN ")) {
+                let table = scan.split_whitespace().nth(1).unwrap();
+                // las subconsultas materializadas son temporales
+                let temp = table == "cand" || table.starts_with("(subquery");
+                assert!(
+                    temp || ["exercises", "e", "c", "p", "g", "json_each", "CONSTANT"]
+                        .contains(&table),
+                    "{name} recorre {table}: {plan}"
+                );
+            }
+        }
+    }
 
     fn plan_of(c: &Connection, sql: &str) -> String {
         let mut q = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();

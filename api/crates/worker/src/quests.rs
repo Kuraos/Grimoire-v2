@@ -22,7 +22,8 @@ use crate::{AppError, AppState, log_d1, now_utc, today};
 
 /// ?1 desde · ?2 hasta (días locales, incluidos). Las cuatro métricas de una ventana en una fila
 /// (decisión 4): marcas de todos los hábitos, archivados incluidos; minutos de pomodoros
-/// completos; tareas cerradas; entradas escritas.
+/// completos; tareas cerradas; entradas escritas; días distintos con sesión de entrenamiento
+/// (`weekly_training_3`: tres sesiones el mismo día son un día).
 pub(crate) const SUMS: &str = "SELECT \
      (SELECT COUNT(*) FROM habit_logs WHERE local_date >= ?1 AND local_date <= ?2) \
        AS habits_completed, \
@@ -31,7 +32,9 @@ pub(crate) const SUMS: &str = "SELECT \
      (SELECT COUNT(*) FROM tasks \
        WHERE status = 'done' AND completed_on >= ?1 AND completed_on <= ?2) AS tasks_completed, \
      (SELECT COUNT(*) FROM diary_entries \
-       WHERE written = 1 AND local_date >= ?1 AND local_date <= ?2) AS diary_entries";
+       WHERE written = 1 AND local_date >= ?1 AND local_date <= ?2) AS diary_entries, \
+     (SELECT COUNT(DISTINCT local_date) FROM training_sessions \
+       WHERE local_date >= ?1 AND local_date <= ?2) AS training_days";
 
 #[derive(Deserialize)]
 pub(crate) struct Sums {
@@ -39,6 +42,7 @@ pub(crate) struct Sums {
     focus_minutes: i64,
     tasks_completed: i64,
     diary_entries: i64,
+    training_days: i64,
 }
 
 impl Sums {
@@ -48,8 +52,7 @@ impl Sums {
             Metric::FocusMinutes => self.focus_minutes,
             Metric::TasksCompleted => self.tasks_completed,
             Metric::DiaryEntries => self.diary_entries,
-            // sin sesiones hasta la 5.7.4, que suma los días de `training_sessions`
-            Metric::TrainingDays => 0,
+            Metric::TrainingDays => self.training_days,
         }
     }
 }
@@ -339,6 +342,9 @@ mod tests {
             include_str!("../../../migrations/0008_habit_logs_local_date.sql"),
             include_str!("../../../migrations/0009_weekly_reviews.sql"),
             include_str!("../../../migrations/0010_quest_claims.sql"),
+            include_str!("../../../migrations/0011_calendar_events.sql"),
+            include_str!("../../../migrations/0012_training.sql"),
+            include_str!("../../../migrations/0013_training_indexes.sql"),
         ))
         .unwrap();
         c
@@ -348,9 +354,9 @@ mod tests {
         s.parse().unwrap()
     }
 
-    fn sums(c: &Connection, p: &Period) -> [i64; 4] {
+    fn sums(c: &Connection, p: &Period) -> [i64; 5] {
         c.query_row(SUMS, [p.start.to_string(), p.end.to_string()], |r| {
-            Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?])
+            Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])
         })
         .unwrap()
     }
@@ -371,7 +377,7 @@ mod tests {
             Metric::FocusMinutes => 1,
             Metric::TasksCompleted => 2,
             Metric::DiaryEntries => 3,
-            Metric::TrainingDays => unimplemented!("la suma de entrenamiento llega en la 5.7.4"),
+            Metric::TrainingDays => 4,
         };
         if !already && !progress(q.target, sums(c, &p)[metric]).1 {
             return Err(409);
@@ -577,7 +583,7 @@ mod tests {
         );
         let w53 = claim_period(Scope::Weekly, "2026-W53", d("2027-01-04")).unwrap();
         // 4 marcas menos la del 4 de enero; 100 minutos (sin la incompleta ni las de fuera)
-        assert_eq!(sums(&c, &w53), [3, 100, 1, 2]);
+        assert_eq!(sums(&c, &w53), [3, 100, 1, 2, 0]);
         // 100 < 120: sin cumplir
         assert_eq!(
             claim(&mut c, "weekly_focus_120", "2026-W53", "2027-01-04"),
@@ -601,7 +607,7 @@ mod tests {
         );
         // la semana nueva empieza en 25
         let w01 = claim_period(Scope::Weekly, "2027-W01", d("2027-01-04")).unwrap();
-        assert_eq!(sums(&c, &w01), [1, 25, 0, 0]);
+        assert_eq!(sums(&c, &w01), [1, 25, 0, 0, 0]);
     }
 
     #[test]
@@ -648,5 +654,41 @@ mod tests {
         ] {
             assert!(details.iter().any(|d| d.contains(index)), "{details:?}");
         }
+    }
+
+    fn sessions(c: &Connection, days: &[&str]) {
+        for (i, day) in days.iter().enumerate() {
+            let kind = ["strength", "hema", "cardio"][i % 3];
+            c.execute(
+                "INSERT INTO training_sessions (id, kind, local_date, created_at) \
+                 VALUES (?1, ?2, ?3, ?3 || 'T17:00:00Z')",
+                params![Uuid::now_v7().to_string(), kind, day],
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn weekly_training_counts_distinct_days() {
+        // v1 `routers/quests.py`: `COUNT(DISTINCT occurred_on)` en la semana; tres sesiones el mismo
+        // día son 1
+        let mut c = db();
+        sessions(&c, &["2026-12-15"; 3]);
+        let week = claim_period(Scope::Weekly, "2026-W51", d("2026-12-17")).unwrap();
+        assert_eq!(sums(&c, &week)[4], 1);
+        assert_eq!(
+            claim(&mut c, "weekly_training_3", "2026-W51", "2026-12-17"),
+            Err(409)
+        );
+        // la semana anterior y la siguiente no cuentan
+        sessions(&c, &["2026-12-13", "2026-12-21"]);
+        assert_eq!(sums(&c, &week)[4], 1);
+        sessions(&c, &["2026-12-16", "2026-12-17"]);
+        assert_eq!(sums(&c, &week)[4], 3);
+        assert_eq!(
+            claim(&mut c, "weekly_training_3", "2026-W51", "2026-12-17"),
+            Ok(true)
+        );
+        assert_eq!(xp(&c), 60);
     }
 }

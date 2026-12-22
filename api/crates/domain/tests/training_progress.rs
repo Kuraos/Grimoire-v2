@@ -521,3 +521,39 @@ fn strength_goals_count_the_sealed_ones() {
         ]
     );
 }
+
+#[test]
+fn a_template_hides_while_one_of_its_exercises_is_missing() {
+    // decisión 2: sin catálogo no hay plantillas; con todo instalado, las 4 en su orden
+    use grimoire_domain::training::{TEMPLATES, available_templates};
+    assert!(available_templates(&HashSet::new()).is_empty());
+    let all: HashSet<String> = catalog_ids().into_iter().collect();
+    let names: Vec<&str> = available_templates(&all).iter().map(|t| t.name).collect();
+    assert_eq!(names, TEMPLATES.iter().map(|t| t.name).collect::<Vec<_>>());
+    // archivar (o no tener) un ejercicio de la primera la esconde a ella y a las que lo usen
+    let first: Vec<String> = TEMPLATES[0].exercise_ids().map(|u| u.to_string()).collect();
+    let missing = &first[0];
+    let mut some = all.clone();
+    some.remove(missing);
+    let shown: Vec<&str> = available_templates(&some).iter().map(|t| t.name).collect();
+    let expected: Vec<&str> = TEMPLATES
+        .iter()
+        .filter(|t| t.exercise_ids().all(|u| &u.to_string() != missing))
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(shown, expected);
+    assert!(!shown.contains(&TEMPLATES[0].name));
+    assert!(!shown.is_empty(), "las otras plantillas siguen");
+}
+
+#[test]
+fn the_hint_window_takes_day_90_but_not_day_91() {
+    // fila 77: la pista solo mira sesiones de los últimos 90 días
+    use grimoire_domain::training::{HINT_WINDOW_DAYS, hint_window_start};
+    let today = d("2026-12-22");
+    let start = hint_window_start(today);
+    assert_eq!(HINT_WINDOW_DAYS, 90);
+    assert_eq!(start, d("2026-09-23"));
+    assert_eq!((today - start).num_days(), 90); // hace 90 días: entra (>= start)
+    assert!(d("2026-09-22") < start); // hace 91: fuera
+}

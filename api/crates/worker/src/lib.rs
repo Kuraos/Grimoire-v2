@@ -119,12 +119,23 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
                 patch(calendar::update).delete(calendar::remove),
             )
             .route("/calendar/import-ics", post(calendar::import))
+            .route("/training", get(training::overview))
             .route("/training/exercises", post(training::create_exercise))
-            .route("/training/sessions", post(training::create_session))
+            .route(
+                "/training/exercises/{id}/progress",
+                get(training::exercise_progress),
+            )
+            .route(
+                "/training/sessions",
+                get(training::sessions).post(training::create_session),
+            )
             .route("/training/sessions/{id}", delete(training::remove_session))
             .route("/training/goals", post(training::create_goal))
             .route("/training/goals/{id}", delete(training::remove_goal))
-            .route("/training/body-metrics", post(training::save_body_metric))
+            .route(
+                "/training/body-metrics",
+                get(training::body_metric_series).post(training::save_body_metric),
+            )
             .route(
                 "/training/catalog/calistenia",
                 post(training::install_catalog),

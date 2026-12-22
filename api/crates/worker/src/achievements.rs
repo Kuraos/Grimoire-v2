@@ -15,7 +15,10 @@ use crate::{AppError, AppState, log_d1, today};
 const CATALOG: &str = "SELECT key, name, description, icon, tier, unlocked_at \
      FROM achievements ORDER BY rowid";
 
-/// Los contadores de `Metrics`, salvo la racha y el nivel (que sale de `xp`).
+/// Los contadores de `Metrics`, salvo la racha y el nivel (que sale de `xp`). Los de la palestra
+/// recorren todo el historial como la v1 (`best_month_days` y `best_week_kinds` en SQL: el mes por
+/// `AAAA-MM`, la semana ISO por su lunes); lo prueba `training_counts_match_the_domain`. Son
+/// ~200 sesiones al año por el índice `training_sessions_kind`.
 const COUNTS: &str = "SELECT \
      (SELECT COUNT(*) FROM habit_logs) AS habit_logs, \
      (SELECT COUNT(DISTINCT category) FROM habits WHERE active = 1) AS habit_categories, \
@@ -23,7 +26,14 @@ const COUNTS: &str = "SELECT \
      (SELECT COUNT(*) FROM diary_entries WHERE written = 1) AS diary_entries, \
      (SELECT COUNT(*) FROM tasks WHERE status = 'done') AS tasks_done,      (SELECT COUNT(*) FROM weekly_reviews) AS reviews, \
      (SELECT COUNT(*) FROM quest_claims) AS quests_claimed, \
-     (SELECT COALESCE(MAX(xp), 0) FROM users) AS xp";
+     (SELECT COALESCE(MAX(xp), 0) FROM users) AS xp, \
+     (SELECT COUNT(*) FROM training_sessions) AS training_sessions, \
+     (SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(DISTINCT local_date) AS n \
+       FROM training_sessions GROUP BY substr(local_date, 1, 7))) AS training_month_days, \
+     (SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(DISTINCT kind) AS n \
+       FROM training_sessions GROUP BY date(local_date, 'weekday 0', '-6 days'))) \
+       AS training_kinds_best_week, \
+     (SELECT COUNT(*) FROM strength_goals WHERE achieved_at IS NOT NULL) AS strength_goals";
 
 #[derive(Deserialize)]
 struct CatalogRow {
@@ -45,6 +55,10 @@ struct CountsRow {
     reviews: u32,
     quests_claimed: u32,
     xp: i64,
+    training_sessions: u32,
+    training_month_days: u32,
+    training_kinds_best_week: u32,
+    strength_goals: u32,
 }
 
 #[derive(Serialize)]
@@ -79,11 +93,10 @@ pub async fn list(State(s): State<AppState>) -> Result<Json<Vec<AchievementOut>>
         tasks_done: c.tasks_done,
         reviews: c.reviews,
         quests_claimed: c.quests_claimed,
-        // en 0 hasta la 5.7.4, que los cuenta de `training_sessions` y `strength_goals`
-        training_sessions: 0,
-        training_month_days: 0,
-        training_kinds_best_week: 0,
-        strength_goals: 0,
+        training_sessions: c.training_sessions,
+        training_month_days: c.training_month_days,
+        training_kinds_best_week: c.training_kinds_best_week,
+        strength_goals: c.strength_goals,
     };
     let out = res[0]
         .results::<CatalogRow>()?
@@ -124,6 +137,9 @@ mod tests {
             include_str!("../../../migrations/0008_habit_logs_local_date.sql"),
             include_str!("../../../migrations/0009_weekly_reviews.sql"),
             include_str!("../../../migrations/0010_quest_claims.sql"),
+            include_str!("../../../migrations/0011_calendar_events.sql"),
+            include_str!("../../../migrations/0012_training.sql"),
+            include_str!("../../../migrations/0013_training_indexes.sql"),
         ))
         .unwrap();
         c
@@ -181,5 +197,59 @@ mod tests {
             .unwrap();
         // marcas de archivados sí cuentan (v1: `COUNT(HabitLog.id)`); categorías, solo activos
         assert_eq!(row, (2, 2, 1, 1, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn training_counts_match_the_domain() {
+        use chrono::NaiveDate;
+        use grimoire_domain::training::{Kind, best_month_days, best_week_kinds};
+        let c = db();
+        // la semana del 2026-12-28 cruza el año: lunes 28 (fuerza), jueves 1 (HEMA), domingo 3
+        // (cardio) son una semana ISO; noviembre tiene 12 días distintos con una repetida
+        let mut rows: Vec<(&str, &str)> = vec![
+            ("strength", "2026-12-28"),
+            ("hema", "2027-01-01"),
+            ("cardio", "2027-01-03"),
+            ("cardio", "2027-01-04"), // otra semana
+            ("hema", "2026-11-11"),
+        ];
+        let nov: Vec<String> = (1..=12).map(|d| format!("2026-11-{d:02}")).collect();
+        rows.extend(nov.iter().map(|d| ("strength", d.as_str())));
+        for (i, (kind, day)) in rows.iter().enumerate() {
+            c.execute(
+                "INSERT INTO training_sessions (id, kind, local_date, created_at) \
+                 VALUES (?1, ?2, ?3, 't')",
+                rusqlite::params![format!("s{i:03}"), kind, day],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO exercises (id, name, created_at) VALUES ('e', 'e', 't'); \
+             INSERT INTO strength_goals (id, exercise_id, target_weight_g, achieved_at, archived, created_at) VALUES \
+               ('g1', 'e', 1, 't', 1, 't'), ('g2', 'e', 1, 't', 0, 't'), ('g3', 'e', 1, NULL, 0, 't');",
+        )
+        .unwrap();
+        let got: (u32, u32, u32, u32) = c
+            .query_row(COUNTS, [], |r| {
+                Ok((r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?))
+            })
+            .unwrap();
+        let sessions: Vec<(Kind, NaiveDate)> = rows
+            .iter()
+            .map(|(k, d)| (Kind::parse(k).unwrap(), d.parse().unwrap()))
+            .collect();
+        let dates: Vec<NaiveDate> = sessions.iter().map(|s| s.1).collect();
+        assert_eq!(best_month_days(&dates), 12);
+        assert_eq!(best_week_kinds(&sessions), 3);
+        // selladas, archivadas incluidas (v1)
+        assert_eq!(
+            got,
+            (
+                rows.len() as u32,
+                best_month_days(&dates),
+                best_week_kinds(&sessions),
+                2
+            )
+        );
     }
 }

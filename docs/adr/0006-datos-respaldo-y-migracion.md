@@ -72,6 +72,15 @@ llave propia. La v1 tiene meses de datos en `%APPDATA%\Grimoire\grimoire.db`.
   Logros de diario (`archivist`, `diary_century`), con la regla del backfill de rachas: se copian
   los desbloqueados en la v1 con su `unlocked_at` original, y se desbloquean solo los que falten
   según el conteo de entradas escritas; ninguno se vuelve a bloquear ni cambia de fecha.
+- **Entrenamiento** (`docs/tasks/fase-5-entrenamiento.md`): logros de la palestra
+  (`first_session`, `training_50`, `training_200`, `training_month`, `triathlete`,
+  `first_strength_goal`, `strength_goal_hoard`), con la regla del backfill de rachas. Se copian los
+  desbloqueados en la v1 con su `unlocked_at` original, y se desbloquean solo los que falten según
+  los datos migrados: sesiones totales, mejor mes y mejor semana ISO de todo el historial (los mismos
+  conteos de `GET /achievements`) y metas selladas, archivadas incluidas. Hace falta porque la v2
+  solo mira el mes y la semana de la sesión que llega (decisión 10). Ninguno se vuelve a bloquear ni
+  cambia de fecha. Las sesiones, ejercicios y metas se normalizan como dicen los hallazgos de la
+  5.7.1 y la 5.7.2 de ese plan.
 - **Claves `rank` de las tareas:** las que genere la migración no terminan en `0`. Entre `x` y
   `x0` no cabe ninguna clave (nada ordena antes de `0`), así que una tarjeta soltada ahí no
   podría quedar entre las dos: `rankBetween` la deja después de ambas.
