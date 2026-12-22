@@ -393,7 +393,7 @@ function CalisthenicsCard({ hints, installed, exerciseName }: {
   const install = async () => {
     try {
       const r = await catalog.run();
-      pushToast({ title: "Catálogo instalado", body: `${r.exercises_created} nuevos · ${r.exercises_existing} ya estaban` });
+      pushToast({ title: "Catálogo instalado", body: r.exercises_created ? `${r.exercises_created} ejercicios nuevos` : "Ya estaba completo" });
     } catch {
       /* el error ya sale en un toast (`onApiError`) */
     }
