@@ -81,6 +81,24 @@ llave propia. La v1 tiene meses de datos en `%APPDATA%\Grimoire\grimoire.db`.
   solo mira el mes y la semana de la sesión que llega (decisión 10). Ninguno se vuelve a bloquear ni
   cambia de fecha. Las sesiones, ejercicios y metas se normalizan como dicen los hallazgos de la
   5.7.1 y la 5.7.2 de ese plan.
+- **Erario** (`docs/tasks/fase-5-erario.md`):
+  - **Antes de escribir nada**, se cuentan en la copia y se decide con esos números: asientos con `note`
+    o `tags`, con fecha futura o con concepto vacío; meses que no son `AAAA-MM`; cercos y reliquias cuya
+    partida o arca ya no existe; partidas que chocan por `ledger::category_key`; colores que no son
+    `#rrggbb`; montos o aperturas fuera de ±10¹²; y días con asientos y sin pago.
+  - Todas las arcas tienen que ser COP; si no, el script se detiene. Los montos se copian 1:1, sin
+    multiplicar.
+  - Se quitan las partidas y el arca que siembra la migración `0014` y se cargan las de la v1.
+  - `occurred_on` pasa a `local_date`. El orden dentro de un día sale del id, así que los UUID v7
+    conservan el de los ids de la v1.
+  - `xp_log`: el `source_id` de cada `ledger_day` es la fecha local de `earned_at`, y los pagos de
+    reliquias y cierres llevan `mark_id` = id nuevo de la reliquia o del cierre. Sin el
+    `source_id`, los días de libro no contarían en las misiones y el del cambio podría pagar dos veces.
+  - Logros del erario (`first_entry`, `ledger_30`, `ledger_180`, `closed_books`, `full_ledger`,
+    `first_relic`, `relic_hoard`), con la regla del backfill de rachas: se copian los desbloqueados con
+    su `unlocked_at` original y se desbloquean solo los que falten.
+  - Verificación: el saldo de cada arca, el gasto y el ingreso de cada mes y lo ahorrado en cada
+    reliquia, iguales a los de la v1.
 - **Claves `rank` de las tareas:** las que genere la migración no terminan en `0`. Entre `x` y
   `x0` no cabe ninguna clave (nada ordena antes de `0`), así que una tarjeta soltada ahí no
   podría quedar entre las dos: `rankBetween` la deja después de ambas.

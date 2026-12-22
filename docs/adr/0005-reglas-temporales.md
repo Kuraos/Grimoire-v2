@@ -72,3 +72,6 @@ En la v1 eso no importaba: un solo dispositivo, siempre con su base. En la v2 s�
 - Este diseño aplica a cualquier otra regla temporal que aparezca al portar (misiones,
   logros por días consecutivos, cierre de mes del Erario): asentar con gracia, calcular
   lo provisional al consultar.
+- **El cierre de mes del Erario quedó fuera** (2026-12-22, fase-5-erario.md, decisión 6): lo hace el
+  usuario, no el calendario, y no penaliza, así que no hay nada que asentar con gracia. El servidor
+  solo comprueba que el mes haya llegado a su último día y tenga asientos.

@@ -1122,6 +1122,159 @@ fn only_an_existing_expense_category_takes_a_budget() {
     assert_eq!(bad(&["no-existe"]), [None]);
 }
 
+// ---------- lecturas ----------
+
+fn trend(c: &Connection, today: &str) -> Vec<(String, Option<String>, i64)> {
+    rows(c, TREND, params![trend_start(d(today)).to_string()], |r| {
+        Ok((
+            r.get("month")?,
+            r.get("category_id")?,
+            r.get("total_minor")?,
+        ))
+    })
+}
+
+/// El resumen de `GET /ledger/months/{month}` como JSON, con cuántos asientos trae.
+fn month_json(c: &Connection, raw: &str) -> (usize, serde_json::Value) {
+    let m = Month::parse(raw).unwrap();
+    let entries = rows(
+        c,
+        MONTH_ENTRIES,
+        params![m.first().to_string(), m.last().to_string()],
+        entry_row,
+    );
+    let categories = rows(c, CATEGORIES, &[], category_row);
+    let budgets = budget_db_rows(c, m);
+    let sum = summarize(&entries, &categories, &budgets, m, d(TODAY)).unwrap();
+    let out = serde_json::to_value(SummaryOut::from(&sum)).unwrap();
+    (entries.len(), out)
+}
+
+fn insert_transfer(c: &Connection, id: &str, day: &str, amount: i64) {
+    c.execute(
+        INSERT_ENTRY,
+        params![
+            id,
+            "transfer",
+            "banco",
+            "ahorro",
+            None::<String>,
+            None::<String>,
+            amount,
+            day,
+            "x",
+            "t"
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_month_comes_whole() {
+    // la v1 cortaba en 200 sin avisar (fila 80)
+    let c = db();
+    for i in 0..205 {
+        insert_expense(&c, &format!("e{i:03}"), "2026-11-15", Some(FOOD), 10);
+    }
+    let (n, sum) = month_json(&c, "2026-11");
+    assert_eq!((n, &sum["entry_count"]), (205, &205.into()));
+    assert_eq!(sum["expense_minor"], 2050);
+}
+
+#[test]
+fn entries_come_by_day_and_the_last_written_first() {
+    let c = db();
+    insert_expense(&c, "a", "2026-11-15", None, 1);
+    insert_expense(&c, "b", "2026-11-15", None, 1);
+    insert_expense(&c, "c", "2026-11-30", None, 1);
+    let ids: Vec<String> = rows(
+        &c,
+        MONTH_ENTRIES,
+        params!["2026-11-01", "2026-11-30"],
+        |r| r.get(0),
+    );
+    assert_eq!(ids, ["c", "b", "a"]);
+}
+
+#[test]
+fn a_transfer_is_not_spending() {
+    let c = db();
+    insert_expense(&c, "a", "2026-11-15", Some(FOOD), 700);
+    insert_transfer(&c, "b", "2026-11-15", 9_000);
+    let (n, sum) = month_json(&c, "2026-11");
+    assert_eq!(n, 2);
+    assert_eq!(sum["expense_minor"], 700);
+    assert_eq!(sum["unclassified_count"], 0);
+    assert_eq!(trend(&c, TODAY), [("2026-11".to_owned(), text(FOOD), 700)]);
+}
+
+#[test]
+fn the_trend_covers_six_months_with_the_unclassified_apart() {
+    // la v1 omitía el gasto sin partida y la barra no era el mes (fila 89)
+    let c = db();
+    insert_expense(&c, "fuera", "2026-06-30", Some(FOOD), 1);
+    insert_expense(&c, "a", "2026-07-01", Some(FOOD), 10);
+    insert_expense(&c, "b", "2026-07-31", Some(FOOD), 20);
+    insert_expense(&c, "c", "2026-07-31", None, 5);
+    insert_expense(&c, "d", TODAY, Some(FUN), 40);
+    let e = Entry {
+        kind: EntryKind::Income,
+        category_id: text(PAY),
+        ..expense("sueldo", 999)
+    };
+    let mut c = c;
+    post(&mut c, e).unwrap();
+    assert_eq!(
+        trend(&c, TODAY),
+        [
+            ("2026-07".to_owned(), None, 5),
+            ("2026-07".to_owned(), text(FOOD), 30),
+            ("2026-12".to_owned(), text(FUN), 40),
+        ]
+    );
+    // cruza el año
+    assert_eq!(trend_start(d("2027-02-28")), d("2026-09-01"));
+}
+
+#[test]
+fn a_retired_arca_still_shows_its_balance() {
+    let c = db();
+    insert_expense(&c, "a", TODAY, None, 1_000);
+    c.execute(ARCHIVE_USED_ACCOUNT, ["banco"]).unwrap();
+    let got: Vec<(String, i64, i64)> = rows(&c, ACCOUNTS, &[], |r| {
+        Ok((r.get("id")?, r.get("archived")?, r.get("balance_minor")?))
+    });
+    assert!(got.contains(&("banco".into(), 1, 499_000)));
+    assert_eq!(got.len(), 3);
+}
+
+#[test]
+fn an_empty_month_shows_the_inherited_budgets() {
+    let c = db();
+    set_budget(&c, "2026-08", FOOD, 500_000);
+    let (n, sum) = month_json(&c, "2026-10");
+    assert_eq!(n, 0);
+    assert_eq!(sum["available_minor"], 500_000);
+    assert_eq!(
+        sum["by_category"],
+        serde_json::json!([{
+            "category_id": FOOD, "kind": "expense", "total_minor": 0, "budget_minor": 500_000
+        }])
+    );
+}
+
+#[test]
+fn usage_counts_the_entries_of_each_category() {
+    let c = db();
+    insert_expense(&c, "a", "2020-01-01", Some(FOOD), 1);
+    insert_expense(&c, "b", TODAY, Some(FOOD), 1);
+    insert_expense(&c, "c", TODAY, None, 1);
+    let got: Vec<(String, i64)> = rows(&c, USAGE, &[], |r| {
+        Ok((r.get("category_id")?, r.get("entry_count")?))
+    });
+    assert_eq!(got, [(FOOD.to_owned(), 2)]);
+}
+
 // ---------- planes de consulta ----------
 
 #[test]
@@ -1140,6 +1293,10 @@ fn every_statement_goes_by_index() {
         ("DELETE_UNUSED_GOAL", DELETE_UNUSED_GOAL),
         ("LEDGER_DAYS", LEDGER_DAYS),
         ("BUDGETS", BUDGETS),
+        ("ACCOUNTS", ACCOUNTS),
+        ("GOALS", GOALS),
+        ("TREND", TREND),
+        ("CLOSE", REVIEW),
     ] {
         let mut st = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
         let args = vec![Value::Null; st.parameter_count()];

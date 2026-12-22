@@ -492,3 +492,25 @@ medirlas en la 5.8.4.
   índices y la fila del usuario.
 - **5.8.3:** repetir el nombre de una partida da 409, como en las categorías de hábitos; el plan decía 422
   para todas las reglas (fila 94).
+- **5.8.4:** filas leídas por sentencia, con `bench_seed_ledger.py` en una D1 local aparte: 3 años (5 731
+  asientos) y 6 (11 446), con los tres últimos iguales.
+
+  | Sentencia | 3 años | 6 años | ¿Crece? |
+  |---|---|---|---|
+  | Saldos (`ACCOUNTS`) | 5 886 | 11 745 | Sí |
+  | Serie de 6 meses (`TREND`) | 1 880 | 1 880 | No |
+  | Reliquias (`GOALS`) | 80 | 152 | Con los aportes |
+  | Partidas (`CATEGORIES`) | 8 | 8 | No |
+  | **`GET /ledger`** | **7 854** | **13 785** | |
+  | Asientos de noviembre de 2026 (176) | 177 | 177 | No |
+  | Cercos vigentes (`BUDGETS`) | 23 | 23 | No |
+  | Cierre (`REVIEW`) | 1 | 1 | No |
+  | **`GET /ledger/months/2026-11`** | **209** | **209** | |
+  | `GET /ledger/categories/usage` | 5 011 | 10 007 | Sí; solo al abrir el catálogo |
+  | Días de libro | 1 095 | 2 190 | Uno al día como mucho |
+
+  `GET /ledger` crece unas 1 980 filas al año: el umbral de 20 000 (opción 2-C) llega hacia el noveno
+  año a este ritmo. Un mes de 176 asientos pesa 58 kB sin comprimir y `GET /ledger`, 7 kB. La CPU sigue
+  sin medir (5.8.7).
+- **5.8.4:** `trend` trae solo el id de la partida; el nombre y el color salen de `categories`. Las
+  respuestas incluyen lo archivado y la vista lo separa, así que no hay `include_archived`.

@@ -141,6 +141,9 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
                 "/training/catalog/calistenia",
                 post(training::install_catalog),
             )
+            .route("/ledger", get(ledger::overview))
+            .route("/ledger/months/{month}", get(ledger::month_detail))
+            .route("/ledger/categories/usage", get(ledger::usage))
             .route("/ledger/entries", post(ledger::create_entry))
             .route(
                 "/ledger/entries/{id}",

@@ -11,7 +11,7 @@ use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::NaiveDate;
+use chrono::{Months, NaiveDate};
 use grimoire_domain::achievements::{
     LedgerDayFacts, MonthCloseFacts, RelicFacts, earned_on_ledger_day, earned_on_month_close,
     earned_on_relic,
@@ -1428,4 +1428,186 @@ pub async fn remove_goal(
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
     archive_or_delete(&s, "reliquia", &id, ARCHIVE_USED_GOAL, DELETE_UNUSED_GOAL).await
+}
+
+// ---------- GET /ledger ----------
+
+/// Con las archivadas: la vista las muestra al pie, con «Restaurar».
+pub(crate) const ACCOUNTS: &str = account_select!("ORDER BY a.created_at, a.id");
+pub(crate) const GOALS: &str = goal_select!("ORDER BY g.created_at, g.id");
+/// ?1 primer día. El gasto de cada mes por partida, con el que no tiene en una fila `NULL` (fila 89):
+/// la suma de un mes es su gasto. Los traspasos no son gasto.
+pub(crate) const TREND: &str = "SELECT substr(local_date, 1, 7) AS month, category_id, \
+     SUM(amount_minor) AS total_minor FROM ledger_entries \
+     WHERE local_date >= ?1 AND kind = 'expense' GROUP BY month, category_id \
+     ORDER BY month, category_id";
+
+/// La serie son 6 meses con el de hoy (v1).
+pub(crate) fn trend_start(today: NaiveDate) -> NaiveDate {
+    Month::of(today).first() - Months::new(5)
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct TrendRow {
+    month: String,
+    category_id: Option<String>,
+    total_minor: i64,
+}
+
+#[derive(Serialize)]
+pub struct LedgerOut {
+    accounts: Vec<AccountOut>,
+    categories: Vec<CategoryOut>,
+    goals: Vec<GoalOut>,
+    trend: Vec<TrendRow>,
+}
+
+/// Lo que no depende del mes que se mira (decisión 8). Los saldos leen todo el historial.
+#[worker::send]
+pub async fn overview(State(s): State<AppState>) -> Result<Json<LedgerOut>, AppError> {
+    let from = trend_start(today(&s.tz)?).to_string();
+    let res =
+        s.db.batch(vec![
+            s.db.prepare(ACCOUNTS),
+            s.db.prepare(CATEGORIES),
+            s.db.prepare(GOALS),
+            query!(&s.db, TREND, from)?,
+        ])
+        .await?;
+    log_d1("GET /ledger", &res);
+    Ok(Json(LedgerOut {
+        accounts: all::<AccountRow, _>(&res[0])?,
+        categories: all::<CategoryRow, _>(&res[1])?,
+        goals: all::<GoalRow, _>(&res[2])?,
+        trend: res[3].results()?,
+    }))
+}
+
+fn all<R: serde::de::DeserializeOwned, O: From<R>>(r: &D1Result) -> Result<Vec<O>, AppError> {
+    Ok(r.results::<R>()?.into_iter().map(O::from).collect())
+}
+
+// ---------- GET /ledger/months/{month} ----------
+
+#[derive(Serialize)]
+pub struct CategoryTotalOut {
+    /// `null` es «Sin partida».
+    category_id: Option<String>,
+    kind: &'static str,
+    total_minor: i64,
+    budget_minor: Option<i64>,
+}
+
+/// `ledger::month::MonthSummary`, tal cual.
+#[derive(Serialize)]
+pub struct SummaryOut {
+    income_minor: i64,
+    expense_minor: i64,
+    net_minor: i64,
+    entry_count: usize,
+    unclassified_count: usize,
+    days_with_entries: usize,
+    budget_total_minor: i64,
+    budgeted_spent_minor: i64,
+    unbudgeted_spent_minor: i64,
+    available_minor: i64,
+    days_left: u32,
+    by_category: Vec<CategoryTotalOut>,
+}
+
+impl From<&MonthSummary<'_>> for SummaryOut {
+    fn from(m: &MonthSummary) -> Self {
+        Self {
+            income_minor: m.income_minor,
+            expense_minor: m.expense_minor,
+            net_minor: m.net_minor,
+            entry_count: m.entry_count,
+            unclassified_count: m.unclassified_count,
+            days_with_entries: m.days_with_entries,
+            budget_total_minor: m.budget_total_minor,
+            budgeted_spent_minor: m.budgeted_spent_minor,
+            unbudgeted_spent_minor: m.unbudgeted_spent_minor,
+            available_minor: m.available_minor,
+            days_left: m.days_left,
+            by_category: m
+                .by_category
+                .iter()
+                .map(|c| CategoryTotalOut {
+                    category_id: c.category_id.map(str::to_owned),
+                    kind: c.flow.as_str(),
+                    total_minor: c.total_minor,
+                    budget_minor: c.budget_minor,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct MonthOut {
+    month: String,
+    /// El mes completo (fila 80): se filtra y se busca en el cliente.
+    entries: Vec<EntryRow>,
+    summary: SummaryOut,
+    budgets: Vec<BudgetOut>,
+    review: Option<MonthReviewRow>,
+}
+
+#[worker::send]
+pub async fn month_detail(
+    State(s): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<MonthOut>, AppError> {
+    let m = month(&raw)?;
+    let key = m.to_string();
+    let res =
+        s.db.batch(vec![
+            query!(
+                &s.db,
+                MONTH_ENTRIES,
+                m.first().to_string(),
+                m.last().to_string()
+            )?,
+            s.db.prepare(CATEGORIES),
+            query!(&s.db, BUDGETS, key)?,
+            query!(&s.db, REVIEW, key)?,
+        ])
+        .await?;
+    log_d1("GET /ledger/months/{month}", &res);
+    let entries = res[0].results::<EntryRow>()?;
+    let categories = res[1].results::<CategoryRow>()?;
+    let budgets = res[2].results::<BudgetDbRow>()?;
+    let summary = SummaryOut::from(&summarize(
+        &entries,
+        &categories,
+        &budgets,
+        m,
+        today(&s.tz)?,
+    )?);
+    Ok(Json(MonthOut {
+        month: key,
+        summary,
+        budgets: budgets_out(&budgets, m)?,
+        review: res[3].results()?.pop(),
+        entries,
+    }))
+}
+
+// ---------- GET /ledger/categories/usage ----------
+
+/// Las partidas sin asientos no salen. Recorre todo el historial: solo al abrir el catálogo.
+pub(crate) const USAGE: &str = "SELECT category_id, COUNT(*) AS entry_count FROM ledger_entries \
+     WHERE category_id IS NOT NULL GROUP BY category_id";
+
+#[derive(Deserialize, Serialize)]
+pub struct UsageRow {
+    category_id: String,
+    entry_count: i64,
+}
+
+#[worker::send]
+pub async fn usage(State(s): State<AppState>) -> Result<Json<Vec<UsageRow>>, AppError> {
+    let res = s.db.batch(vec![s.db.prepare(USAGE)]).await?;
+    log_d1("GET /ledger/categories/usage", &res);
+    Ok(Json(res[0].results()?))
 }

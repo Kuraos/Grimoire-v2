@@ -34,7 +34,9 @@ const COUNTS: &str = "SELECT \
        FROM training_sessions GROUP BY date(local_date, 'weekday 0', '-6 days'))) \
        AS training_kinds_best_week, \
      (SELECT COUNT(*) FROM strength_goals WHERE achieved_at IS NOT NULL) AS strength_goals, \
-     (SELECT COUNT(*) FROM xp_log WHERE source = 'ledger_day') AS ledger_days";
+     (SELECT COUNT(*) FROM xp_log WHERE source = 'ledger_day') AS ledger_days, \
+     (SELECT COUNT(*) FROM ledger_month_reviews) AS months_closed, \
+     (SELECT COUNT(*) FROM ledger_goals WHERE achieved_at IS NOT NULL) AS relics";
 
 #[derive(Deserialize)]
 struct CatalogRow {
@@ -61,6 +63,8 @@ struct CountsRow {
     training_kinds_best_week: u32,
     strength_goals: u32,
     ledger_days: u32,
+    months_closed: u32,
+    relics: u32,
 }
 
 #[derive(Serialize)]
@@ -100,9 +104,8 @@ pub async fn list(State(s): State<AppState>) -> Result<Json<Vec<AchievementOut>>
         training_kinds_best_week: c.training_kinds_best_week,
         strength_goals: c.strength_goals,
         ledger_days: c.ledger_days,
-        // sus tablas llegan con la migración 0014 (5.8.3); se cuentan desde la 5.8.4
-        months_closed: 0,
-        relics: 0,
+        months_closed: c.months_closed,
+        relics: c.relics,
     };
     let out = res[0]
         .results::<CatalogRow>()?
@@ -165,6 +168,28 @@ mod tests {
         assert_eq!(keys.len(), 34);
         assert_eq!(keys[0], "first_blood");
         assert_eq!(keys[33], "strength_goal_hoard");
+    }
+
+    #[test]
+    fn counts_months_closed_and_sealed_relics() {
+        let c = db();
+        c.execute_batch(
+            "INSERT INTO ledger_month_reviews (id, month, budget_total_minor, spent_minor, \
+               unclassified_count, created_at, updated_at) VALUES \
+               ('1', '2026-10', 0, 1, 0, 't', 't'), ('2', '2026-11', 0, 1, 3, 't', 't'); \
+             INSERT INTO ledger_goals (id, name, target_minor, account_id, achieved_at, archived, \
+               created_at) SELECT g.id, g.id, 1, a.id, g.at, g.archived, 't' FROM ledger_accounts a, \
+               (SELECT 'x' AS id, 't' AS at, 0 AS archived UNION ALL SELECT 'y', 't', 1 \
+                UNION ALL SELECT 'z', NULL, 0) g;",
+        )
+        .unwrap();
+        let got = c
+            .query_row(COUNTS, [], |r| {
+                Ok((r.get("months_closed")?, r.get("relics")?))
+            })
+            .unwrap();
+        // una reliquia sellada y archivada cuenta
+        assert_eq!(got, (2, 2));
     }
 
     #[test]
