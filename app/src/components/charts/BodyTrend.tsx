@@ -7,6 +7,8 @@ import { ChartEmpty, ChartLegend, CURVE, fixedHeight, isoDay, MARGIN, PointMarks
 /** Tinta tenue al 55 %: el dato crudo se ve, pero no compite con la tendencia. */
 const CRUDO = "color-mix(in srgb, var(--gr-ink-faint) 55%, transparent)";
 
+const unDecimal = (v: number) => v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 /**
  * La tendencia de una medida del cuerpo.
  *
@@ -38,7 +40,7 @@ export function BodyTrend({ series }: { series: BodyMetricSeries }) {
     return <ChartEmpty>{rows.length === 0 ? "Sin medidas anotadas." : "Una tendencia necesita tres puntos."}</ChartEmpty>;
   }
 
-  const fmt = (v: unknown) => `${(v as number).toFixed(1)} ${series.unit}`;
+  const fmt = (v: unknown) => `${unDecimal(v as number)} ${series.unit}`;
   return (
     <>
       <LineChart data={rows} yBaseline="data" margin={MARGIN} {...fixedHeight(200)}>
@@ -47,7 +49,7 @@ export function BodyTrend({ series }: { series: BodyMetricSeries }) {
         <Line dataKey="tendencia" curve={CURVE} stroke="var(--gr-ink-bright)" strokeWidth={2} />
         <PointMarks dataKey="valor" shape="dot" color="var(--gr-ink-faint)" />
         <XAxis numTicks={5} tickMode="domain" />
-        <YAxis numTicks={4} formatValue={(v) => v.toFixed(1)} />
+        <YAxis numTicks={4} formatValue={unDecimal} />
         <ChartTooltip
           rows={(p: Record<string, unknown>) => [
             { color: "var(--gr-ink-faint)", label: "Medida", value: fmt(p.valor) },

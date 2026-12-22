@@ -1,13 +1,16 @@
 import { describe, expect, test, vi } from 'vitest'
-import { applyTrainingQueue, EMPTY_SET, exerciseId, planSession, trainingRequests, weekStart, type SessionDraft } from './training'
+import {
+  applyMetricQueue, applyTrainingQueue, EMPTY_SET, exerciseId, metricRequest, planGoal, planSession, trainingRequests,
+  weekStart, type SessionDraft,
+} from './training'
 import { persistedQuery } from './sync'
 import { dayTitle } from '../pages/Training'
 import type { ApiRequest } from './client'
-import type { Exercise, Habit, TrainingData, TrainingSession } from '../types'
+import type { BodyMetricSeries, Exercise, Habit, TrainingData, TrainingSession } from '../types'
 
 vi.mock('@aparajita/capacitor-secure-storage', () => ({ SecureStorage: {} }))
 
-// fase-5-entrenamiento.md, 5.7.5.
+// fase-5-entrenamiento.md, 5.7.5 y 5.7.6.
 
 // 17:00 UTC del martes 22 de diciembre: mediodía en Bogotá
 const NOW = new Date('2026-12-22T17:00:00Z')
@@ -167,4 +170,67 @@ test('va a disco la lectura principal, no la bitácora paginada ni las curvas', 
   expect(persistedQuery(['training'], NOW.getTime())).toBe(true)
   expect(persistedQuery(['training', 'sessions', 'x'], NOW.getTime())).toBe(false)
   expect(persistedQuery(['training', 'progress', 'x'], NOW.getTime())).toBe(false)
+})
+
+describe('metas', () => {
+  const goal = { exercise: 'Press Banca ', weight: '100', reps: '1', deadline: '' }
+
+  test('con un ejercicio nuevo se encola el ejercicio y después la meta, con el mismo id', () => {
+    const p = planGoal(goal, [])
+    if ('error' in p) throw new Error(p.error)
+    expect(p.requests.map((r) => r.path)).toEqual(['/training/exercises', '/training/goals'])
+    expect(body(p.requests[0])).toEqual({ id: exerciseId('Press Banca'), name: 'Press Banca' })
+    expect(body(p.requests[1])).toMatchObject({
+      exercise_id: exerciseId('Press Banca'), target_weight_g: 100_000, target_reps: 1, deadline: null,
+    })
+    // ya existe: solo la meta
+    expect(planGoal(goal, [exercise('Press Banca')])).toMatchObject({ requests: [{ path: '/training/goals' }] })
+
+    const out = applyTrainingQueue(data([]), p.requests.map(pending), TODAY)!
+    // el progreso no se predice: null, no 0
+    expect(out.goals).toMatchObject([{ exercise_id: exerciseId('Press Banca'), best_weight_g: null, achieved_at: null }])
+    const gone = trainingRequests.removeGoal(out.goals[0], 'Press Banca')
+    expect(applyTrainingQueue(data([]), [...p.requests, gone].map(pending), TODAY)!.goals).toEqual([])
+  })
+
+  test('sin peso es una meta a peso corporal; sin ejercicio o con reps malas no se encola', () => {
+    expect(planGoal({ ...goal, weight: '', reps: '10' }, [exercise('Press Banca')]))
+      .toMatchObject({ requests: [{ body: { target_weight_g: 0, target_reps: 10 } }] })
+    expect(planGoal({ ...goal, exercise: ' ' }, [])).toHaveProperty('error')
+    expect(planGoal({ ...goal, reps: '0' }, [])).toHaveProperty('error')
+    expect(planGoal({ ...goal, weight: 'abc' }, [])).toHaveProperty('error')
+  })
+})
+
+describe('medidas', () => {
+  const series: BodyMetricSeries = {
+    kind: 'weight', unit: 'kg', count: 4,
+    points: [
+      { measured_on: '2026-12-18', value_milli: 77_000, trend_milli: 77_000 },
+      { measured_on: '2026-12-19', value_milli: 76_000, trend_milli: 76_500 },
+      { measured_on: '2026-12-21', value_milli: 78_000, trend_milli: 77_000 },
+      { measured_on: TODAY, value_milli: 80_000, trend_milli: 77_750 },
+    ],
+  }
+
+  test('la del mismo día reemplaza, no acumula, y la tendencia se recalcula', () => {
+    const out = applyMetricQueue(series, [pending(metricRequest('weight', TODAY, '76,9', TODAY)!)])!
+    expect(out.count).toBe(4)
+    expect(out.points).toHaveLength(4)
+    // (77 000 + 76 000 + 78 000 + 76 900) / 4 = 76 975
+    expect(out.points.at(-1)).toEqual({ measured_on: TODAY, value_milli: 76_900, trend_milli: 76_975 })
+    expect(out.points.slice(0, 3)).toEqual(series.points.slice(0, 3))
+  })
+
+  test('una de un día anterior entra en su sitio; la de otro tipo no toca la serie', () => {
+    const out = applyMetricQueue(series, [pending(metricRequest('weight', '2026-12-20', '77', TODAY)!)])!
+    expect(out.count).toBe(5)
+    expect(out.points.map((p) => p.measured_on)).toEqual(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', TODAY])
+    expect(applyMetricQueue(series, [pending(metricRequest('waist', TODAY, '80', TODAY)!)])).toBe(series)
+  })
+
+  test('valor o fecha que no sirven: no hay petición', () => {
+    for (const v of ['', '0', '-3', 'abc', '0,0001']) expect(metricRequest('weight', TODAY, v, TODAY)).toBeNull()
+    expect(metricRequest('weight', '2026-12-23', '77', TODAY)).toBeNull()
+  })
 })

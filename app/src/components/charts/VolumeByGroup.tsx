@@ -26,28 +26,28 @@ export function VolumeByGroup({ weeks, groups, unit }: {
   const div = unit === "lb" ? 453.59237 : 1000;
 
   const { rows, used, scale, axisUnit } = useMemo(() => {
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     // El eje se escala escalando el DATO, no la etiqueta: en toneladas las
     // marcas salen redondas solas, y redondear kilos al pintarlos daba un eje
     // de 0·5·9·14·18, números que no son una escala.
     const totals = weeks.map((w) =>
-      w.groups.reduce((a, g) => a + Math.max(0, g.volume_g), 0) / div);
+      w.groups.reduce((a, [, g]) => a + Math.max(0, g), 0) / div);
     const scale = Math.max(0, ...totals) >= 2000 ? 1000 : 1;
     const axisUnit = scale === 1000 ? "t" : unit;
 
     const rows = weeks.map((w) => {
       const row: Record<string, number | Date> = { week: isoDay(w.week_start) };
-      for (const g of w.groups) {
-        if (g.volume_g <= 0) continue;
+      for (const [group, volumeG] of w.groups) {
+        if (volumeG <= 0) continue;
         // Las series de un ejercicio sin grupo asignado no se pierden ni se
         // reparten: van a su propia pila, visible y sin color de nadie.
-        const key = g.muscle_group_id == null ? "sin" : `g${g.muscle_group_id}`;
-        if (g.muscle_group_id != null) seen.add(g.muscle_group_id);
-        row[key] = ((row[key] as number) ?? 0) + g.volume_g / div / scale;
+        const key = group ?? "sin";
+        if (group != null) seen.add(group);
+        row[key] = ((row[key] as number) ?? 0) + volumeG / div / scale;
       }
       return row;
     });
-    const used = groups.filter((g) => seen.has(g.id)).map((g) => ({ key: `g${g.id}`, name: g.name, color: g.color }));
+    const used = groups.filter((g) => seen.has(g.key));
     const hasLoose = rows.some((r) => r.sin != null);
     // Bklit necesita la clave en cada fila; un grupo ausente esa semana vale 0.
     const all = hasLoose ? [...used, { key: "sin", name: "Sin grupo", color: "var(--gr-ink-faint)" }] : used;

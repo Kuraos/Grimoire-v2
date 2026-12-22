@@ -564,10 +564,11 @@ export type CardioKind = "run" | "bike" | "other";
 export type BodyMetricKind = "weight" | "waist" | "chest" | "arm" | "thigh" | "hip";
 
 export interface MuscleGroup {
-  id: number;
+  /** clave: legs, back, chest, shoulders, arms, core */
+  key: string;
   name: string;
+  /** token `var(--gr-cat-*)` */
   color: string;
-  icon: string;
 }
 
 /** Un ejercicio. El id es el UUID v5 de su nombre normalizado (decisión 3). */
@@ -643,30 +644,19 @@ export interface TrainingSessionCreated {
 }
 
 export interface StrengthGoal {
-  id: number;
-  exercise_id: number;
+  id: string;
+  exercise_id: string;
   target_weight_g: number;
   target_reps: number;
   deadline: string | null;
   /** sellado al alcanzarla; nunca se reabre */
   achieved_at: string | null;
-  color: string;
-  icon: string;
   archived: boolean;
   created_at: string;
-  /** deducidos de las series; nunca persistidos */
-  best_weight_g: number;
-  qualifying_sets: number;
-}
-
-export interface BodyMetric {
-  id: number;
-  kind: BodyMetricKind;
-  measured_on: string;
-  value_milli: number;
-  note: string | null;
-  created_at: string;
-  unit: string;
+  /** deducidos de las series; nunca persistidos. `null` en una meta que sigue en la cola */
+  best_weight_g: number | null;
+  /** solo en las metas de 0 kg; `null` en las demás */
+  qualifying_sets: number | null;
 }
 
 export interface BodyMetricPoint {
@@ -700,11 +690,12 @@ export interface TrainingData {
   templates: RoutineTemplate[];
   /** hábito sugerido por modalidad: el de la última sesión que eligió uno */
   suggested_habit: Record<TrainingKind, string | null>;
-  // metas, pistas, volumen y destacados: se tipan con su vista, en la 5.7.6
-  goals: unknown[];
-  hints: unknown[];
-  volume: unknown[];
-  featured: unknown[];
+  goals: StrengthGoal[];
+  hints: ProgressionHint[];
+  /** 10 semanas, de la más vieja a la actual */
+  volume: VolumeWeek[];
+  /** los 6 ejercicios con más series en 90 días */
+  featured: { exercise_id: string; sets: number }[];
 }
 
 /** Una página de la bitácora. */
@@ -729,15 +720,24 @@ export interface ExerciseProgress {
 }
 
 export interface VolumeWeek {
+  /** el lunes */
   week_start: string;
-  groups: { muscle_group_id: number | null; volume_g: number }[];
+  /** [grupo o `null` si el ejercicio no tiene, gramos] */
+  groups: [string | null, number][];
 }
 
-export interface TrainingStats {
-  volume_weeks: VolumeWeek[];
-  sessions_by_kind: Record<string, number>;
-  total_sessions: number;
-  total_volume_g: number;
+/** Ejercicio dominado con un sucesor sin entrenar. */
+export interface ProgressionHint {
+  exercise_id: string;
+  next_exercise_ids: string[];
+  mastery_reps: number;
+  sessions_ok: number;
+}
+
+/** `POST /training/catalog/calistenia` */
+export interface CatalogInstalled {
+  exercises_created: number;
+  exercises_existing: number;
 }
 
 // Antes en context.tsx (v1), que no se porta porque llama a la API.

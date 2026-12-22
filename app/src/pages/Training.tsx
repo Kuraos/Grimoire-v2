@@ -1,24 +1,35 @@
 import { useMemo, useState } from "react";
-import { IconPlus, IconTrash, IconBarbell, IconSwords, IconRun, IconCheck, IconInfoCircle } from "@tabler/icons-react";
+import { IconPlus, IconTrash, IconBarbell, IconSwords, IconRun, IconCheck, IconInfoCircle, IconScaleOutline, IconTargetArrow } from "@tabler/icons-react";
 import {
-  EMPTY_SET, KIND_LABEL, distanceMeters, durationSeconds, planSession, trainingActions, useTraining, useTrainingLog,
-  type SessionDraft, type SetDraft,
+  EMPTY_SET, KIND_LABEL, MUSCLE_GROUPS, distanceMeters, durationSeconds, metricRequest, planGoal, planSession,
+  trainingActions, useBodyMetrics, useCatalogInstall, useExerciseProgress, useTraining, useTrainingLog,
+  type GoalDraft, type SessionDraft, type SetDraft,
 } from "../api/training";
 import { useHabits } from "../api/habits";
 import { useApp } from "../context";
 import { Card } from "../components/ui/Card";
 import { Segmented } from "../components/ui/Segmented";
 import { Figure } from "../components/ui/Figure";
+import { SectionBand } from "../components/ui/SectionBand";
+import { StrengthGoalRail } from "../components/ui/StrengthGoalRail";
+import { ExerciseProgress } from "../components/charts/ExerciseProgress";
+import { VolumeByGroup } from "../components/charts/VolumeByGroup";
+import { BodyTrend } from "../components/charts/BodyTrend";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Modal, Field } from "../components/ui/Modal";
 import { confirm } from "../confirm";
-import { formatWeight, formatVolume, parseWeight, formatPace, formatDuration, MONTHS_ES, WEEKDAY_NAMES_ES } from "../utils";
-import type { Exercise, Habit, RoutineTemplate, TrainingData, TrainingKind, TrainingSession } from "../types";
+import {
+  formatWeight, formatVolume, parseWeight, formatPace, formatDuration, formatBodyMetric, bodyMetricUnit, MONTHS_ES,
+  WEEKDAY_NAMES_ES,
+} from "../utils";
+import type {
+  BodyMetricKind, Exercise, Habit, RoutineTemplate, StrengthGoal, TrainingData, TrainingKind, TrainingSession,
+} from "../types";
 
 /*
- * El Entrenamiento de la v1 (`pages/Training.tsx`), fase-5-entrenamiento.md, 5.7.5: cabecera,
- * rúbrica del día, bitácora y el formulario de sesión. Progresión, calistenia, volumen, metas y
- * métricas llegan en la 5.7.6. Los datos vienen de `GET /training` con la cola encima.
+ * El Entrenamiento de la v1 (`pages/Training.tsx`), fase-5-entrenamiento.md, 5.7.5 y
+ * 5.7.6. Los datos vienen de `GET /training` con la cola encima; la curva y las medidas tienen su
+ * propia lectura.
  *
  * Teléfono: una columna, el formulario en hoja inferior y las series apiladas. En `lg:`, la
  * columna única de la v1.
@@ -26,6 +37,11 @@ import type { Exercise, Habit, RoutineTemplate, TrainingData, TrainingKind, Trai
 
 const KIND_ICON: Record<TrainingKind, typeof IconBarbell> = { strength: IconBarbell, hema: IconSwords, cardio: IconRun };
 const KINDS = Object.keys(KIND_LABEL) as TrainingKind[];
+
+const METRIC_LABEL: Record<BodyMetricKind, string> = {
+  weight: "Peso", waist: "Cintura", chest: "Pecho", arm: "Brazo", thigh: "Muslo", hip: "Cadera",
+};
+const METRICS = Object.keys(METRIC_LABEL) as BodyMetricKind[];
 
 /** Filas de la bitácora antes de «Ver más» (v1: el registro es consulta; lo que la vista
  *  contesta está más abajo). */
@@ -46,6 +62,9 @@ export default function Training() {
   const { data, today } = useTraining();
   const { habits } = useHabits(false);
   const [form, setForm] = useState<TrainingKind | null>(null);
+  const [metricForm, setMetricForm] = useState(false);
+  const [metricKind, setMetricKind] = useState<BodyMetricKind>("weight");
+  const [goalForm, setGoalForm] = useState(false);
   const [allLog, setAllLog] = useState(false);
   const log = useTrainingLog(data?.next_cursor ?? null, allLog);
 
@@ -65,6 +84,9 @@ export default function Training() {
     trainingActions.remove(s);
   };
 
+  const names = useMemo(() => new Map(data?.exercises.map((e) => [e.id, e.name])), [data?.exercises]);
+  const exerciseName = (id: string) => names.get(id) ?? "Ejercicio";
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -77,6 +99,9 @@ export default function Training() {
       >
         <button className="btn btn-primary min-h-11 lg:min-h-0" onClick={() => setForm("strength")}>
           <IconPlus size={15} /> Registrar sesión
+        </button>
+        <button className="btn min-h-11 lg:min-h-0" onClick={() => setMetricForm(true)}>
+          <IconScaleOutline size={15} /> Métrica corporal
         </button>
       </PageHeader>
 
@@ -116,6 +141,35 @@ export default function Training() {
           </button>
         )}
       </Card>
+
+      {data && (
+        <>
+          <ProgressCard featured={data.featured.map((f) => f.exercise_id)} exerciseName={exerciseName} />
+          <CalisthenicsCard hints={data.hints} installed={data.templates.length > 0} exerciseName={exerciseName} />
+          <Card rank="pozo">
+            <SectionBand sigil="triangulo" label="Volumen semanal de fuerza">
+              <VolumeByGroup weeks={data.volume} groups={MUSCLE_GROUPS} unit="kg" />
+            </SectionBand>
+          </Card>
+        </>
+      )}
+
+      {/* `items-start`: sin él la rejilla estira las dos cards a la altura de la más alta y la de
+          metas queda con un vacío dentro de su propio borde (v1). `grid-cols-1`: sin él, la fila de
+          fichas ensancha la columna más allá del teléfono. */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {data && <GoalsCard goals={data.goals} exerciseName={exerciseName} onDeclare={() => setGoalForm(true)} />}
+        <MetricsCard kind={metricKind} onKind={setMetricKind} />
+      </div>
+
+      {metricForm && (
+        <BodyMetricModal
+          today={today} initialKind={metricKind}
+          onClose={() => setMetricForm(false)}
+          onSaved={(kind) => { setMetricForm(false); setMetricKind(kind); }}
+        />
+      )}
+      {goalForm && data && <GoalModal exercises={data.exercises} onClose={() => setGoalForm(false)} />}
 
       {form && data && (
         <SessionModal
@@ -222,10 +276,10 @@ function TodayRubric({ title, rubric, habits, onStart }: {
 
 /** Parte una cifra ya formateada en número y unidad: «2,4 t» → 2,4 + t (v1). «1 h 02» no lleva
  *  unidad y se deja entera. */
-function SplitFigure({ text, label }: { text: string; label: string }) {
+function SplitFigure({ text, label, muted }: { text: string; label: string; muted?: boolean }) {
   const i = text.lastIndexOf(" ");
   const unidad = i > 0 && /[^\d\s]/.test(text.slice(i + 1));
-  return <Figure value={unidad ? text.slice(0, i) : text} suffix={unidad ? `\u00a0${text.slice(i + 1)}` : undefined} label={label} />;
+  return <Figure value={unidad ? text.slice(0, i) : text} suffix={unidad ? `\u00a0${text.slice(i + 1)}` : undefined} label={label} muted={muted} />;
 }
 
 /* ------------------------------------------------------------------- fila */
@@ -250,7 +304,7 @@ function SessionRow({ session, onDelete }: { session: TrainingSession; onDelete:
           {session.local_date}
           {session.duration_s ? ` · ${formatDuration(session.duration_s)}` : ""}
           {/* en el teléfono la segunda cifra baja aquí: a lo ancho no caben las dos */}
-          <span className="lg:hidden"> · {side}</span>
+          {" "}<span className="whitespace-nowrap lg:hidden">· {side}</span>
         </div>
       </div>
       <div className="flex items-center gap-2 lg:gap-4">
@@ -275,6 +329,269 @@ function SessionRow({ session, onDelete }: { session: TrainingSession; onDelete:
         </button>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------- progresión, calistenia, metas y medidas */
+
+/** Ficha de una fila de opciones: la del ejercicio de la curva o la del tipo de medida. */
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button" aria-pressed={active} onClick={onClick}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-sm border px-3 text-2xs normal-case tracking-normal transition-colors lg:min-h-0 lg:px-2 lg:py-[2px] ${
+        active
+          ? "border-[var(--gr-arcane)] bg-[var(--accent-deep)] text-[var(--accent-strong)]"
+          : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-body)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+const Aviso = ({ children }: { children: React.ReactNode }) => (
+  <div className="py-8 text-center text-xs text-[var(--text-muted)]">{children}</div>
+);
+
+function ProgressCard({ featured, exerciseName }: { featured: string[]; exerciseName: (id: string) => string }) {
+  const [focus, setFocus] = useState<string | null>(null);
+  // el elegido, o el que más series tiene: sin esto la sección arranca vacía aunque haya datos (v1)
+  const shown = focus ?? featured[0] ?? null;
+  const progress = useExerciseProgress(shown);
+  const chips = featured.map((id) => (
+    <Chip key={id} active={id === shown} onClick={() => setFocus(id)}>{exerciseName(id)}</Chip>
+  ));
+
+  return (
+    <Card rank="pozo">
+      <SectionBand
+        sigil="rombo" label="Progresión"
+        right={chips.length > 0 ? <span className="hidden flex-wrap gap-1.5 lg:flex">{chips}</span> : undefined}
+      >
+        {/* En el teléfono no caben junto al rótulo: van debajo, con desplazamiento horizontal. */}
+        {chips.length > 0 && <div className="mb-3 flex gap-1.5 overflow-x-auto lg:hidden">{chips}</div>}
+        {shown === null ? (
+          <Aviso>La curva de un ejercicio aparece con su segunda sesión.</Aviso>
+        ) : progress.data ? (
+          <ExerciseProgress points={progress.data.points} unit="kg" />
+        ) : (
+          <Aviso>{progress.isLoading && progress.fetchStatus !== "paused" ? "Cargando…" : "Sin conexión. La curva se carga cuando vuelva la señal."}</Aviso>
+        )}
+      </SectionBand>
+    </Card>
+  );
+}
+
+function CalisthenicsCard({ hints, installed, exerciseName }: {
+  hints: TrainingData["hints"];
+  installed: boolean;
+  exerciseName: (id: string) => string;
+}) {
+  const { pushToast } = useApp();
+  const catalog = useCatalogInstall();
+  const install = async () => {
+    try {
+      const r = await catalog.run();
+      pushToast({ title: "Catálogo instalado", body: `${r.exercises_created} nuevos · ${r.exercises_existing} ya estaban` });
+    } catch {
+      /* el error ya sale en un toast (`onApiError`) */
+    }
+  };
+
+  return (
+    <Card named title="Calistenia" right={
+      <span className="text-2xs normal-case italic tracking-normal text-[var(--text-faint)]">Pista de progresión: sin XP</span>
+    }>
+      {!installed ? (
+        <div className="border-t border-[var(--border)] py-5 text-center">
+          <p className="mb-3 text-xs text-[var(--text-muted)]">
+            Catálogo de ejercicios de calistenia con su cadena de progresión y cuatro plantillas (nivel 0,
+            cuerpo completo A y B, softcombat). Se añade a tu lista; no toca lo que ya tienes.
+          </p>
+          <button className="btn btn-primary min-h-11 lg:min-h-0" onClick={install} disabled={catalog.pending}>
+            {catalog.pending ? "Instalando…" : "Instalar catálogo de calistenia"}
+          </button>
+        </div>
+      ) : (
+        <div className="border-t border-[var(--border)] pt-3">
+          {hints.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Sin pistas todavía. Cuando completes un ejercicio en su tope durante dos sesiones seguidas
+              (3 series o más), aquí te propondré el siguiente de la cadena.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {hints.map((h) => (
+                <li key={h.exercise_id} className="text-xs text-[var(--text-body)]">
+                  <strong className="text-[var(--text-primary)]">{exerciseName(h.exercise_id)}</strong>
+                  {" "}llegó a {h.mastery_reps} en {h.sessions_ok} sesiones seguidas. Puedes probar:{" "}
+                  {h.next_exercise_ids.map(exerciseName).join(" o ")}.
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 border-t border-[var(--border)] pt-2.5 text-2xs leading-relaxed text-[var(--text-faint)]">
+            Es una sugerencia, no una orden: tendones y articulaciones se adaptan más despacio que el
+            músculo. En los estáticos (los que llevan «(s)») las repeticiones son segundos.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function GoalsCard({ goals, exerciseName, onDeclare }: {
+  goals: StrengthGoal[];
+  exerciseName: (id: string) => string;
+  onDeclare: () => void;
+}) {
+  const retire = async (g: StrengthGoal) => {
+    const name = exerciseName(g.exercise_id);
+    if (await confirm({ title: "Retirar la meta", message: name, danger: true })) trainingActions.removeGoal(g, name);
+  };
+  return (
+    <Card named title="Metas de fuerza" right={
+      <button className="btn btn-ghost min-h-11 !text-2xs lg:min-h-0 lg:!px-2.5 lg:!py-1" onClick={onDeclare}>
+        <IconPlus size={12} /> Declarar
+      </button>
+    }>
+      {goals.length === 0 ? (
+        <div className="border-t border-[var(--border)] py-6 text-center text-xs text-[var(--text-muted)]">
+          Ninguna meta declarada.
+        </div>
+      ) : (
+        <div className="space-y-3 border-t border-[var(--border)] pt-3">
+          {goals.map((g) => (
+            <StrengthGoalRail key={g.id} goal={g} unit="kg" exerciseName={exerciseName(g.exercise_id)} onDelete={retire} />
+          ))}
+        </div>
+      )}
+      {/* La regla, escrita donde se declara: si no, sorprende el día que alguien baje la cifra
+          esperando cobrar (v1). */}
+      <p className="mt-3 border-t border-[var(--border)] pt-2.5 text-2xs leading-relaxed text-[var(--text-faint)]">
+        Una meta se declara <em>antes</em>. Bajar la cifra por debajo de lo que ya levantas no la sella
+        sola: hace falta una serie posterior que la alcance. Un récord sin meta declarada es dato, no
+        medalla — se dibuja en la curva y no paga XP.
+      </p>
+    </Card>
+  );
+}
+
+function MetricsCard({ kind, onKind }: { kind: BodyMetricKind; onKind: (k: BodyMetricKind) => void }) {
+  const { query, series } = useBodyMetrics(kind);
+  const last = series?.points.at(-1);
+  return (
+    <Card named title="Métricas corporales" right={
+      <span className="text-2xs normal-case italic tracking-normal text-[var(--text-faint)]">Dato neutro: sin XP ni racha</span>
+    }>
+      <div className="flex gap-1.5 overflow-x-auto border-t border-[var(--border)] pt-3 lg:flex-wrap">
+        {METRICS.map((k) => <Chip key={k} active={k === kind} onClick={() => onKind(k)}>{METRIC_LABEL[k]}</Chip>)}
+      </div>
+      <div className="mt-3.5 flex gap-9">
+        <SplitFigure text={last ? formatBodyMetric(last.value_milli, kind) : "—"} label={`${METRIC_LABEL[kind]} · última`} muted />
+        <Figure value={series ? String(series.count) : "—"} label="Medidas anotadas" muted />
+      </div>
+      <div className="mt-3 border-t border-[var(--border)] pt-3">
+        {series ? <BodyTrend series={series} /> : (
+          <Aviso>{query.isLoading && query.fetchStatus !== "paused" ? "Cargando…" : "Sin conexión. Las medidas se cargan cuando vuelva la señal."}</Aviso>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function BodyMetricModal({ today, initialKind, onClose, onSaved }: {
+  today: string;
+  initialKind: BodyMetricKind;
+  onClose: () => void;
+  onSaved: (kind: BodyMetricKind) => void;
+}) {
+  const [kind, setKind] = useState(initialKind);
+  const [date, setDate] = useState(today);
+  const [value, setValue] = useState("");
+  const valid = metricRequest(kind, date, value, today) !== null;
+  const save = () => {
+    const request = metricRequest(kind, date, value, today);
+    if (!request) return;
+    trainingActions.save([request]);
+    onSaved(kind);
+  };
+
+  return (
+    <Modal title="Anotar medida" onClose={onClose}>
+      <Field label="Qué se mide">
+        <select className="input min-h-11 lg:min-h-0" value={kind} onChange={(e) => setKind(e.target.value as BodyMetricKind)}>
+          {METRICS.map((k) => <option key={k} value={k}>{METRIC_LABEL[k]} ({bodyMetricUnit(k)})</option>)}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Fecha">
+          <input type="date" className="input tabular min-h-11 lg:min-h-0" value={date} max={today}
+                 onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label={`Valor — ${bodyMetricUnit(kind)}`}>
+          <input className="input tabular min-h-11 text-right lg:min-h-0" value={value} inputMode="decimal"
+                 placeholder="76,9" onChange={(e) => setValue(e.target.value)} />
+        </Field>
+      </div>
+      <p className="mb-3 text-2xs leading-relaxed text-[var(--text-faint)]">
+        Las medidas no dan XP, ni racha, ni logros: son dato de tendencia. Medir dos veces el mismo día
+        corrige la anterior en vez de acumular dos puntos.
+      </p>
+      <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-3.5">
+        <button className="btn min-h-11 lg:min-h-0" onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary min-h-11 lg:min-h-0" disabled={!valid} onClick={save}>Anotar</button>
+      </div>
+    </Modal>
+  );
+}
+
+function GoalModal({ exercises, onClose }: { exercises: Exercise[]; onClose: () => void }) {
+  const [d, setD] = useState<GoalDraft>({ exercise: "", weight: "", reps: "1", deadline: "" });
+  const field = (k: keyof GoalDraft) => ({
+    value: d[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setD((p) => ({ ...p, [k]: e.target.value })),
+  });
+  const valid = !("error" in planGoal(d, exercises));
+  const save = () => {
+    const plan = planGoal(d, exercises);
+    if ("error" in plan) return;
+    trainingActions.save(plan.requests);
+    onClose();
+  };
+
+  return (
+    <Modal title="Declarar meta de fuerza" onClose={onClose}>
+      <Field label="Ejercicio">
+        <input className="input min-h-11 lg:min-h-0" list="gr-ejercicios-meta" placeholder="Press banca" {...field("exercise")} />
+        <datalist id="gr-ejercicios-meta">
+          {exercises.filter((e) => !e.archived).map((e) => <option key={e.id} value={e.name} />)}
+        </datalist>
+      </Field>
+      <div className="grid grid-cols-2 gap-x-3">
+        <Field label="Objetivo — kg">
+          <input className="input tabular min-h-11 text-right lg:min-h-0" inputMode="decimal" placeholder="100" {...field("weight")} />
+        </Field>
+        <Field label="Repeticiones">
+          <input className="input tabular min-h-11 text-right lg:min-h-0" inputMode="numeric" {...field("reps")} />
+        </Field>
+      </div>
+      <Field label="Fecha límite — opcional">
+        <input type="date" className="input tabular min-h-11 lg:min-h-0" {...field("deadline")} />
+      </Field>
+      <p className="mb-3 flex items-start gap-2 text-2xs leading-relaxed text-[var(--text-faint)]">
+        <IconTargetArrow size={14} className="mt-px shrink-0" />
+        <span>
+          Se declara ahora y se sella con una serie posterior que la alcance. Un objetivo de 0 kg sirve
+          para las metas a peso corporal: «10 dominadas limpias».
+        </span>
+      </p>
+      <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-3.5">
+        <button className="btn min-h-11 lg:min-h-0" onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary min-h-11 lg:min-h-0" disabled={!valid} onClick={save}>Declarar meta</button>
+      </div>
+    </Modal>
   );
 }
 

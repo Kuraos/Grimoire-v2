@@ -25,10 +25,14 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
   // Una meta a peso corporal —diez dominadas sin lastre— no tiene fracción de
   // peso que mostrar: su progreso es sí o no, y sale de si alguna serie llegó.
   const bodyweight = goal.target_weight_g === 0;
+  // Recién declarada y todavía en la cola: el mejor histórico lo dice el servidor.
+  const pending = goal.best_weight_g === null;
+  const best = goal.best_weight_g ?? 0;
+  const sets = goal.qualifying_sets ?? 0;
   const pct = bodyweight
-    ? (goal.qualifying_sets > 0 ? 100 : 0)
-    : Math.max(0, Math.min(100, (goal.best_weight_g / goal.target_weight_g) * 100));
-  const left = goal.target_weight_g - goal.best_weight_g;
+    ? (sets > 0 ? 100 : 0)
+    : Math.max(0, Math.min(100, (best / goal.target_weight_g) * 100));
+  const left = goal.target_weight_g - best;
 
   const objetivo = bodyweight
     ? `${goal.target_reps} reps`
@@ -42,6 +46,8 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
   const plazo = goal.deadline ? ` · antes del ${goal.deadline}` : "";
   const estado = done
     ? `Sellada el ${goal.achieved_at!.slice(0, 10)}`
+    : pending
+      ? `El progreso llega al sincronizar${plazo}`
     : bodyweight
       ? `Aún sin una serie de ${goal.target_reps}`
       : left > 0
@@ -54,9 +60,9 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
       role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
       aria-label={`${exerciseName}: objetivo ${objetivo}`}
     >
-      <GoalRing pct={pct} done={done} color={goal.color} />
+      <GoalRing pct={pct} done={done} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 lg:flex-nowrap">
           <span className="truncate text-sm text-[var(--text-primary)]">
             {exerciseName} · {objetivo}
           </span>
@@ -69,12 +75,12 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
         <div className="mt-0.5 tabular text-xs text-[var(--text-muted)]">
           {bodyweight ? (
             <span className={done ? "text-[var(--gr-gilded-bright)]" : "text-[var(--text-body)]"}>
-              {goal.qualifying_sets} series de {goal.target_reps}+ reps
+              {pending ? "—" : sets} {sets === 1 ? "serie" : "series"} de {goal.target_reps}+ reps
             </span>
           ) : (
             <>
               <span className={done ? "text-[var(--gr-gilded-bright)]" : "text-[var(--text-body)]"}>
-                {formatWeight(goal.best_weight_g, unit)}
+                {pending ? "—" : formatWeight(best, unit)}
               </span>
               {" de "}
               {formatWeight(goal.target_weight_g, unit)}
@@ -84,7 +90,7 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
         <div className="mt-1 flex items-baseline gap-2 text-2xs">
           <span className="tabular text-[var(--text-faint)]">{estado}</span>
           {onDelete && !done && (
-            <button className="text-[var(--purple-main)] hover:underline" onClick={() => onDelete(goal)}>
+            <button className="-my-3 min-h-11 px-2 text-[var(--purple-main)] hover:underline lg:my-0 lg:min-h-0 lg:px-0" onClick={() => onDelete(goal)}>
               Retirar
             </button>
           )}
@@ -99,7 +105,7 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
  * que es exactamente la forma de una meta — y **el anillo sólo se cierra cuando
  * se cumple**, que es el instante en que el arcano pasa a oro.
  */
-function GoalRing({ pct, done, color }: { pct: number; done: boolean; color: string }) {
+function GoalRing({ pct, done }: { pct: number; done: boolean }) {
   const R = 20;
   const C = 2 * Math.PI * R;
   return (
@@ -117,7 +123,7 @@ function GoalRing({ pct, done, color }: { pct: number; done: boolean; color: str
         <IconCheck size={16} x={18} y={18} className="text-[var(--gr-gilded-bright)]" />
       ) : (
         <text x="26" y="30" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="11"
-              fontWeight="600" fill={color}>
+              fontWeight="600" fill="var(--gr-arcane)">
           {Math.round(pct)}
         </text>
       )}
