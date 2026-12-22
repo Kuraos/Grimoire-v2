@@ -382,6 +382,32 @@ pub fn goal_progress(goal: &Goal, sets: &[Set]) -> (i64, u32) {
         .fold((0, 0), |(best, n), s| (best.max(s.weight_g), n + 1))
 }
 
+/// XP que paga una sesión nueva: el del día, si ese día del acto no estaba pagado, y 50 planos por
+/// cada meta que sella. Sin multiplicador de racha: un mes de gimnasio no infla el XP de apuntar
+/// una serie (v1: `_award_training_day`, `_seal_reached_goals`).
+pub fn session_xp(day_already_paid: bool, goals_sealed: usize) -> i64 {
+    let day = if day_already_paid { 0 } else { TRAINING_DAY_XP };
+    day + STRENGTH_GOAL_XP * goals_sealed as i64
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidBodyMetric;
+
+impl InvalidBodyMetric {
+    pub fn message(self) -> &'static str {
+        "la medida debe ser mayor que 0"
+    }
+}
+
+/// `BodyMetricCreate` de la v1: solo `value_milli > 0`. Anotar una medida no paga nada.
+pub fn validate_body_metric(value_milli: i64) -> Result<(), InvalidBodyMetric> {
+    if value_milli > 0 {
+        Ok(())
+    } else {
+        Err(InvalidBodyMetric)
+    }
+}
+
 /// Media móvil de las cuatro últimas medidas (con menos al principio), entera con mitades hacia
 /// arriba (v1: `body_metric_series`; fila 73). `values` en orden de fecha.
 pub fn body_trend(values: &[i64]) -> Vec<i64> {

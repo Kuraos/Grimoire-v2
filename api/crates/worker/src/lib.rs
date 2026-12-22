@@ -23,6 +23,7 @@ mod quests;
 mod reviews;
 mod stats;
 mod tasks;
+mod training;
 mod user;
 
 #[derive(Clone)]
@@ -118,6 +119,16 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
                 patch(calendar::update).delete(calendar::remove),
             )
             .route("/calendar/import-ics", post(calendar::import))
+            .route("/training/exercises", post(training::create_exercise))
+            .route("/training/sessions", post(training::create_session))
+            .route("/training/sessions/{id}", delete(training::remove_session))
+            .route("/training/goals", post(training::create_goal))
+            .route("/training/goals/{id}", delete(training::remove_goal))
+            .route("/training/body-metrics", post(training::save_body_metric))
+            .route(
+                "/training/catalog/calistenia",
+                post(training::install_catalog),
+            )
             .route("/achievements", get(achievements::list))
             .route("/stats", get(stats::stats))
             .route("/user", get(user::read).patch(user::rename))

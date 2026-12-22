@@ -12,6 +12,7 @@ use grimoire_domain::training::{
     low_confidence, muscle_group, normalize_name, pace_s_per_km, training_day, validate_goal,
     validate_session, volume_g,
 };
+use grimoire_domain::training::{InvalidBodyMetric, session_xp, validate_body_metric};
 
 fn d(s: &str) -> NaiveDate {
     s.parse().unwrap()
@@ -436,4 +437,23 @@ fn names_normalize_like_the_v1() {
         Some("flexión diamante".into())
     );
     assert_eq!(normalize_name(""), None);
+}
+
+#[test]
+fn a_session_pays_the_day_once_and_fifty_per_goal() {
+    // v1: 5 del día + 50 planos de la meta (`test_a_strength_goal_pays_a_flat_fifty`: 55); el día
+    // ya pagado no repaga (`test_training_pays_once_a_day_no_matter_how_many_sessions`)
+    assert_eq!(session_xp(false, 0), 5);
+    assert_eq!(session_xp(false, 1), 55);
+    assert_eq!(session_xp(true, 0), 0);
+    assert_eq!(session_xp(true, 2), 100);
+}
+
+#[test]
+fn a_body_metric_must_be_positive() {
+    // v1 `BodyMetricCreate`: `value_milli` > 0
+    assert_eq!(validate_body_metric(76_900), Ok(()));
+    assert_eq!(validate_body_metric(1), Ok(()));
+    assert_eq!(validate_body_metric(0), Err(InvalidBodyMetric));
+    assert_eq!(validate_body_metric(-5), Err(InvalidBodyMetric));
 }
