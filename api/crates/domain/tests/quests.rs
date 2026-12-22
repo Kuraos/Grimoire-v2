@@ -12,7 +12,7 @@ fn d(s: &str) -> NaiveDate {
 
 #[test]
 fn templates_match_v1() {
-    // `constants.QUEST_TEMPLATES` sin las tres de erario y entrenamiento (decisión 2)
+    // `constants.QUEST_TEMPLATES` sin las dos del erario (decisión 2), en su orden
     let v1 = [
         (
             "daily_habits_3",
@@ -68,7 +68,17 @@ fn templates_match_v1() {
             "book",
             50,
         ),
+        (
+            "weekly_training_3",
+            Scope::Weekly,
+            Metric::TrainingDays,
+            3,
+            "Tres días de palestra",
+            "barbell",
+            60,
+        ),
     ];
+    assert_eq!(TEMPLATES.len(), v1.len());
     for (q, (key, scope, metric, target, title, icon, xp)) in TEMPLATES.iter().zip(v1) {
         assert_eq!(
             (

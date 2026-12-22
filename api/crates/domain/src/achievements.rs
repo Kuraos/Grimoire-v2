@@ -193,6 +193,76 @@ pub fn earned_on_quest(f: QuestFacts) -> Vec<&'static str> {
     earned
 }
 
+/// Lo que hay que saber después de asentar una sesión de entrenamiento. Se evalúa en **cada**
+/// sesión nueva: la v1 solo lo hacía en la que pagaba el día (fila 70).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrainingFacts {
+    /// Nivel con el XP de la sesión ya sumado.
+    pub level: u32,
+    /// Sesiones en total, con esta incluida.
+    pub sessions: u32,
+    /// Días distintos con sesión en el mes de esta (`training::best_month_days`). Solo ese mes
+    /// puede completarse con ella (decisión 10); la v1 recorría todos.
+    pub month_days: u32,
+    /// Modalidades distintas en la semana ISO de esta (`training::best_week_kinds`).
+    pub week_kinds: u32,
+}
+
+pub const FIRST_SESSION: &str = "first_session";
+pub const TRAINING_50: &str = "training_50";
+pub const TRAINING_200: &str = "training_200";
+pub const TRAINING_MONTH: &str = "training_month";
+pub const TRIATHLETE: &str = "triathlete";
+const TRAINING: [(u32, &str); 3] = [(1, FIRST_SESSION), (50, TRAINING_50), (200, TRAINING_200)];
+const TRAINING_MONTH_DAYS: u32 = 12;
+const TRIATHLETE_KINDS: u32 = 3;
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel, cantidad de sesiones, mes y
+/// semana. Sobre la práctica de presentarse, nunca sobre la carga.
+pub fn earned_on_training_session(f: TrainingFacts) -> Vec<&'static str> {
+    let mut earned: Vec<&'static str> = LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .chain(TRAINING.iter().filter(|(min, _)| f.sessions >= *min))
+        .map(|(_, key)| *key)
+        .collect();
+    if f.month_days >= TRAINING_MONTH_DAYS {
+        earned.push(TRAINING_MONTH);
+    }
+    if f.week_kinds >= TRIATHLETE_KINDS {
+        earned.push(TRIATHLETE);
+    }
+    earned
+}
+
+/// Lo que hay que saber después de sellar una meta de fuerza.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StrengthGoalFacts {
+    /// Nivel con el XP de la meta ya sumado.
+    pub level: u32,
+    /// Metas selladas en total, archivadas incluidas y con esta: una marca alcanzada no se pierde
+    /// por dejar de levantar ese peso (v1).
+    pub sealed_goals: u32,
+}
+
+pub const FIRST_STRENGTH_GOAL: &str = "first_strength_goal";
+pub const STRENGTH_GOAL_HOARD: &str = "strength_goal_hoard";
+const STRENGTH_GOALS: [(u32, &str); 2] = [(1, FIRST_STRENGTH_GOAL), (3, STRENGTH_GOAL_HOARD)];
+
+/// Todos los logros que se cumplen, en el orden de la v1: nivel y luego metas.
+pub fn earned_on_strength_goal(f: StrengthGoalFacts) -> Vec<&'static str> {
+    LEVELS
+        .iter()
+        .filter(|(min, _)| f.level >= *min)
+        .chain(
+            STRENGTH_GOALS
+                .iter()
+                .filter(|(min, _)| f.sealed_goals >= *min),
+        )
+        .map(|(_, key)| *key)
+        .collect()
+}
+
 const DISCIPLINE_DAYS: u64 = 7;
 
 /// Primer día que mira `total_discipline`.
@@ -234,12 +304,20 @@ pub struct Metrics {
     pub reviews: u32,
     /// Misiones reclamadas, de por vida.
     pub quests_claimed: u32,
+    /// Sesiones de entrenamiento.
+    pub training_sessions: u32,
+    /// Días distintos con sesión en el mes más entrenado (`training::best_month_days`).
+    pub training_month_days: u32,
+    /// Modalidades distintas en la mejor semana ISO (`training::best_week_kinds`).
+    pub training_kinds_best_week: u32,
+    /// Metas de fuerza selladas, archivadas incluidas.
+    pub strength_goals: u32,
 }
 
 type Metric = fn(&Metrics) -> u32;
 
 /// Clave → métrica y meta, como `PROGRESS_METRICS` de la v1.
-const PROGRESS: [(&str, Metric, u32); 17] = [
+const PROGRESS: [(&str, Metric, u32); 24] = [
     ("first_blood", |m| m.habit_logs, 1),
     ("iron_constancy", |m| m.max_streak, 7),
     ("iron_month", |m| m.max_streak, 30),
@@ -257,6 +335,17 @@ const PROGRESS: [(&str, Metric, u32); 17] = [
     ("task_centurion", |m| m.tasks_done, 100),
     (GREAT_REVIEW, |m| m.reviews, GREAT_REVIEW_COUNT),
     (QUEST_DEVOTEE, |m| m.quests_claimed, QUEST_DEVOTEE_COUNT),
+    (FIRST_SESSION, |m| m.training_sessions, 1),
+    (TRAINING_50, |m| m.training_sessions, 50),
+    (TRAINING_200, |m| m.training_sessions, 200),
+    (
+        TRAINING_MONTH,
+        |m| m.training_month_days,
+        TRAINING_MONTH_DAYS,
+    ),
+    (TRIATHLETE, |m| m.training_kinds_best_week, TRIATHLETE_KINDS),
+    (FIRST_STRENGTH_GOAL, |m| m.strength_goals, 1),
+    (STRENGTH_GOAL_HOARD, |m| m.strength_goals, 3),
     // los de `NOT_PORTED` entran aquí con su métrica cuando se porte su módulo
 ];
 
@@ -266,7 +355,7 @@ const NO_METRIC: [&str; 3] = [TOTAL_DISCIPLINE, PROJECT_MASTER, "full_ledger"];
 
 /// Su métrica es de un módulo que la v2 todavía no tiene: progreso 0 (decisión 1).
 #[cfg(test)]
-const NOT_PORTED: [&str; 14] = [
+const NOT_PORTED: [&str; 7] = [
     "introspection",
     "first_entry",
     "ledger_30",
@@ -274,13 +363,6 @@ const NOT_PORTED: [&str; 14] = [
     "closed_books",
     "first_relic",
     "relic_hoard",
-    "first_session",
-    "training_50",
-    "training_200",
-    "training_month",
-    "triathlete",
-    "first_strength_goal",
-    "strength_goal_hoard",
 ];
 
 /// Progreso en [0, 1] de un logro: 1 si está desbloqueado; si no, `min(1, valor / meta)`, o 0
@@ -439,6 +521,10 @@ mod tests {
             tasks_done: 500,
             reviews: 500,
             quests_claimed: 500,
+            training_sessions: 500,
+            training_month_days: 31,
+            training_kinds_best_week: 3,
+            strength_goals: 500,
         };
         for key in ["total_discipline", "project_master", "full_ledger"] {
             assert_eq!(progress(key, false, &x), 0.0, "{key}");
@@ -461,6 +547,25 @@ mod tests {
         assert_eq!(progress("task_centurion", false, &x), 0.5);
         assert_eq!(progress("great_review", false, &x), 0.75);
         assert_eq!(progress("quest_devotee", false, &x), 0.4);
+    }
+
+    #[test]
+    fn training_metrics_feed_the_palestra_achievements() {
+        // `PROGRESS_METRICS` de la v1: sesiones, mejor mes, mejor semana y metas selladas
+        let x = Metrics {
+            training_sessions: 25,
+            training_month_days: 9,
+            training_kinds_best_week: 2,
+            strength_goals: 2,
+            ..m()
+        };
+        assert_eq!(progress("first_session", false, &x), 1.0);
+        assert_eq!(progress("training_50", false, &x), 0.5);
+        assert_eq!(progress("training_200", false, &x), 0.125);
+        assert_eq!(progress("training_month", false, &x), 0.75);
+        assert_eq!(progress("triathlete", false, &x), 2.0 / 3.0);
+        assert_eq!(progress("first_strength_goal", false, &x), 1.0);
+        assert_eq!(progress("strength_goal_hoard", false, &x), 2.0 / 3.0);
     }
 
     #[test]

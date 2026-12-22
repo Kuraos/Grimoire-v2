@@ -1,0 +1,516 @@
+{
+ "catalog": [
+  {
+   "name": "Flexión inclinada",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": null,
+   "mastery_reps": 20,
+   "notes": "Manos en un apoyo alto (banca, barra baja). Cuanto más alto el apoyo, más fácil: baja la altura a medida que subas."
+  },
+  {
+   "name": "Flexión con rodillas apoyadas",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión inclinada",
+   "mastery_reps": 15,
+   "notes": "Rodillas en el suelo, espalda recta, rango completo hasta rozar el pecho."
+  },
+  {
+   "name": "Flexión",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión con rodillas apoyadas",
+   "mastery_reps": 15,
+   "notes": "Cuerpo en bloque de cabeza a talones. Sin hundir la cadera."
+  },
+  {
+   "name": "Flexión diamante",
+   "group": "arms",
+   "group_v1": "Brazo",
+   "parent": "Flexión",
+   "mastery_reps": 12,
+   "notes": "Manos juntas bajo el pecho; carga más el tríceps."
+  },
+  {
+   "name": "Flexión espartana",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión",
+   "mastery_reps": 12,
+   "notes": "Un brazo adelantado y otro atrasado; alterna cuál va delante cada serie."
+  },
+  {
+   "name": "Flexión de agarre amplio",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión",
+   "mastery_reps": 12,
+   "notes": "Manos al menos al doble del ancho de hombros."
+  },
+  {
+   "name": "Flexión arquera",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión de agarre amplio",
+   "mastery_reps": 8,
+   "notes": "Flexionas un brazo y el otro queda estirado; gira las manos para acompañar. Pone a prueba el hombro: sube despacio."
+  },
+  {
+   "name": "Flexión explosiva",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Flexión",
+   "mastery_reps": 10,
+   "notes": "Empuja lo bastante rápido para despegar las manos. Sólo cuando la flexión normal sea fluida."
+  },
+  {
+   "name": "Flexión declinada",
+   "group": "shoulders",
+   "group_v1": "Hombro",
+   "parent": "Flexión",
+   "mastery_reps": 12,
+   "notes": "Pies elevados. Cuanto más alto, más trabajo de hombro."
+  },
+  {
+   "name": "Pike push-up",
+   "group": "shoulders",
+   "group_v1": "Hombro",
+   "parent": "Flexión declinada",
+   "mastery_reps": 10,
+   "notes": "Cadera arriba, manos y pies cerca; la cabeza baja entre los brazos. Hombro que sostiene la guardia."
+  },
+  {
+   "name": "Flexión hindú",
+   "group": "shoulders",
+   "group_v1": "Hombro",
+   "parent": "Pike push-up",
+   "mastery_reps": 8,
+   "notes": "Desde el pike, la cabeza pasa entre los brazos en arco. Técnica compleja: despacio y con calentamiento de hombros."
+  },
+  {
+   "name": "Fondo en banco",
+   "group": "arms",
+   "group_v1": "Brazo",
+   "parent": null,
+   "mastery_reps": 20,
+   "notes": "Manos en un banco a tu espalda, pies en el suelo. El punto de entrada al fondo."
+  },
+  {
+   "name": "Fondo en barra",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Fondo en banco",
+   "mastery_reps": 12,
+   "notes": "En paralelas o dos barras. Hombros abajo y lejos de las orejas; si te duele la clavícula, vuelve al banco."
+  },
+  {
+   "name": "Fondo espartano",
+   "group": "chest",
+   "group_v1": "Pecho",
+   "parent": "Fondo en barra",
+   "mastery_reps": 8,
+   "notes": "Fondo con una mano adelantada; alterna el lado."
+  },
+  {
+   "name": "Dead hang (s)",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": null,
+   "mastery_reps": 45,
+   "notes": "Colgarte de la barra con brazos estirados. Agarre y antebrazo: reps = segundos. Útil para sostener el arma."
+  },
+  {
+   "name": "Retracción escapular",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": null,
+   "mastery_reps": 12,
+   "notes": "Colgado, sube sólo moviendo las escápulas sin doblar codos. Base de toda dominada."
+  },
+  {
+   "name": "Remo australiano alto",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": null,
+   "mastery_reps": 15,
+   "notes": "Barra a la altura del pecho o más, cuerpo inclinado hacia atrás. Baja la barra para endurecerlo. La guía lo llama «australian pull-up asistida»."
+  },
+  {
+   "name": "Remo australiano bajo",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Remo australiano alto",
+   "mastery_reps": 12,
+   "notes": "Barra baja, cuerpo casi horizontal; pecho a la barra."
+  },
+  {
+   "name": "Dominada asistida",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": null,
+   "mastery_reps": 8,
+   "notes": "Barra baja y pies en el suelo: ayuda lo mínimo con las piernas e irás soltándolas."
+  },
+  {
+   "name": "Dominada negativa",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Dominada asistida",
+   "mastery_reps": 5,
+   "notes": "Subes con salto o apoyo y bajas lento (3-5 s) por tu cuenta. Reps = bajadas completas."
+  },
+  {
+   "name": "Dominada supina",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Dominada negativa",
+   "mastery_reps": 8,
+   "notes": "Palmas hacia ti, algo más fácil que la prona por el bíceps."
+  },
+  {
+   "name": "Dominada prona",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Dominada supina",
+   "mastery_reps": 8,
+   "notes": "Palmas al frente. Barbilla por encima de la barra, descenso completo."
+  },
+  {
+   "name": "Dominada en agarre neutro",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Dominada supina",
+   "mastery_reps": 8,
+   "notes": "Palmas enfrentadas, la más amable con el hombro."
+  },
+  {
+   "name": "Dominada arquera",
+   "group": "back",
+   "group_v1": "Espalda",
+   "parent": "Dominada prona",
+   "mastery_reps": 6,
+   "notes": "Subes hacia una mano y la otra queda estirada; avanzada."
+  },
+  {
+   "name": "Sentadilla asistida",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": null,
+   "mastery_reps": 20,
+   "notes": "Agarrado a algo para aliviar peso. Espalda recta."
+  },
+  {
+   "name": "Sentadilla",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla asistida",
+   "mastery_reps": 20,
+   "notes": "Hasta unos 90° de rodilla, espalda recta, rodillas siguiendo los pies."
+  },
+  {
+   "name": "Zancada",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla",
+   "mastery_reps": 12,
+   "notes": "Complemento mío, no es del libro. Paso largo al frente y baja la rodilla trasera; por pierna. Es el gesto base de la estocada."
+  },
+  {
+   "name": "Zancada lateral",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla",
+   "mastery_reps": 12,
+   "notes": "Paso al lado y flexiona esa pierna; por lado. Ayuda a ganar movilidad de cadera."
+  },
+  {
+   "name": "Sentadilla búlgara",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Zancada",
+   "mastery_reps": 12,
+   "notes": "Pie trasero elevado en un banco; por pierna. Pierna delantera hace todo el trabajo."
+  },
+  {
+   "name": "Zancada explosiva con cambio",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Zancada",
+   "mastery_reps": 10,
+   "notes": "Saltas y cambias de pierna en el aire. Potencia de pierna para el avance; sólo con tobillos y rodillas ya fuertes."
+  },
+  {
+   "name": "Sentadilla explosiva",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla",
+   "mastery_reps": 12,
+   "notes": "Subes con salto. Aterriza suave."
+  },
+  {
+   "name": "Sentadilla corta a una pierna",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla búlgara",
+   "mastery_reps": 8,
+   "notes": "Sobre una pierna, rango corto; por pierna. Equilibrio y control de rodilla."
+  },
+  {
+   "name": "Pistol squat asistida",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Sentadilla corta a una pierna",
+   "mastery_reps": 6,
+   "notes": "Sentadilla a una pierna agarrándote a algo; por pierna."
+  },
+  {
+   "name": "Pistol squat",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": "Pistol squat asistida",
+   "mastery_reps": 5,
+   "notes": "Sentadilla completa a una pierna; por pierna. Meta de largo plazo."
+  },
+  {
+   "name": "Levantamiento de gemelos",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": null,
+   "mastery_reps": 25,
+   "notes": "Elevación de talones en el suelo o en un escalón. Pantorrilla y tobillo: rebote en la guardia."
+  },
+  {
+   "name": "Curl femoral con peso corporal",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": null,
+   "mastery_reps": 12,
+   "notes": "Tumbado, talones apoyados, subes la cadera flexionando las rodillas. Isquios, que equilibran la zancada."
+  },
+  {
+   "name": "Sentadilla estática contra la pared (s)",
+   "group": "legs",
+   "group_v1": "Pierna",
+   "parent": null,
+   "mastery_reps": 60,
+   "notes": "Espalda en la pared, muslos horizontales: reps = segundos."
+  },
+  {
+   "name": "Plancha abdominal (s)",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": null,
+   "mastery_reps": 60,
+   "notes": "Antebrazos y puntas de pies, cuerpo recto: reps = segundos."
+  },
+  {
+   "name": "Plancha lateral (s)",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "Plancha abdominal (s)",
+   "mastery_reps": 45,
+   "notes": "De lado sobre un antebrazo, cadera arriba; por lado, reps = segundos. Oblicuos para la rotación del tronco."
+  },
+  {
+   "name": "Crunch corto en suelo",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": null,
+   "mastery_reps": 25,
+   "notes": "Sólo se despegan los hombros del suelo."
+  },
+  {
+   "name": "Tijeras en suelo",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": null,
+   "mastery_reps": 30,
+   "notes": "Piernas casi estiradas cruzándose arriba y abajo, lumbar pegada al suelo."
+  },
+  {
+   "name": "Leg raise en suelo",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "Crunch corto en suelo",
+   "mastery_reps": 15,
+   "notes": "Piernas elevadas y bajadas sin tocar el suelo, lumbar pegada."
+  },
+  {
+   "name": "Russian twist crunch",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": null,
+   "mastery_reps": 20,
+   "notes": "Crunch girando el torso a un lado y a otro. Rotación del tronco para el combate."
+  },
+  {
+   "name": "Windshield wipers en suelo",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "Leg raise en suelo",
+   "mastery_reps": 10,
+   "notes": "Piernas elevadas bajando a un lado y al otro, como un limpiaparabrisas; por lado."
+  },
+  {
+   "name": "Knee raise en barra",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "Leg raise en suelo",
+   "mastery_reps": 12,
+   "notes": "Colgado, subes las rodillas al pecho sin balancear."
+  },
+  {
+   "name": "L-sit raise en barra",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "Knee raise en barra",
+   "mastery_reps": 8,
+   "notes": "Colgado, piernas estiradas hasta formar una L."
+  },
+  {
+   "name": "Windshield wiper en barra",
+   "group": "core",
+   "group_v1": "Core",
+   "parent": "L-sit raise en barra",
+   "mastery_reps": 5,
+   "notes": "Colgado, piernas arriba bajándolas de lado a lado. Avanzado."
+  }
+ ],
+ "templates": [
+  {
+   "name": "Nivel 0 — base",
+   "notes": "Rutina de arranque de la guía, para quien aún no hace las básicas de tren superior. 2-3 veces por semana, no en días seguidos, hasta que se sienta fácil. Calentamiento articular antes y estiramientos después.",
+   "items": [
+    [
+     "Dominada asistida",
+     4,
+     5
+    ],
+    [
+     "Flexión inclinada",
+     4,
+     10
+    ],
+    [
+     "Remo australiano alto",
+     4,
+     8
+    ],
+    [
+     "Sentadilla",
+     4,
+     10
+    ]
+   ]
+  },
+  {
+   "name": "Cuerpo completo A",
+   "notes": "Siguiente paso tras el nivel 0 (con la barra del parque). Un ejercicio por zona: tirón, empuje, pierna, core y hombro.",
+   "items": [
+    [
+     "Dominada negativa",
+     4,
+     5
+    ],
+    [
+     "Flexión",
+     4,
+     10
+    ],
+    [
+     "Zancada",
+     4,
+     10
+    ],
+    [
+     "Plancha abdominal (s)",
+     4,
+     30
+    ],
+    [
+     "Pike push-up",
+     4,
+     6
+    ]
+   ]
+  },
+  {
+   "name": "Cuerpo completo B",
+   "notes": "Alterna con la A. Más tirón de espalda y agarre, y core colgado.",
+   "items": [
+    [
+     "Remo australiano bajo",
+     4,
+     10
+    ],
+    [
+     "Fondo en banco",
+     4,
+     12
+    ],
+    [
+     "Sentadilla búlgara",
+     4,
+     8
+    ],
+    [
+     "Knee raise en barra",
+     4,
+     8
+    ],
+    [
+     "Flexión declinada",
+     4,
+     8
+    ],
+    [
+     "Dead hang (s)",
+     3,
+     30
+    ]
+   ]
+  },
+  {
+   "name": "Softcombat — lanza corta y estoque",
+   "notes": "Diseño propio, no es del libro: es una hipótesis para tu práctica, no una pauta probada. Pierna unilateral y de avance (zancadas), tobillo y pantorrilla, hombro que sostiene el arma, rotación de tronco y agarre. Como complemento a 2 cuerpos completos por semana, no en lugar de ellos.",
+   "items": [
+    [
+     "Zancada",
+     4,
+     10
+    ],
+    [
+     "Zancada lateral",
+     3,
+     10
+    ],
+    [
+     "Levantamiento de gemelos",
+     3,
+     20
+    ],
+    [
+     "Pike push-up",
+     4,
+     6
+    ],
+    [
+     "Russian twist crunch",
+     3,
+     15
+    ],
+    [
+     "Plancha lateral (s)",
+     3,
+     30
+    ],
+    [
+     "Dead hang (s)",
+     3,
+     30
+    ]
+   ]
+  }
+ ]
+}

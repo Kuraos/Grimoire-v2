@@ -79,6 +79,11 @@ pub async fn list(State(s): State<AppState>) -> Result<Json<Vec<AchievementOut>>
         tasks_done: c.tasks_done,
         reviews: c.reviews,
         quests_claimed: c.quests_claimed,
+        // en 0 hasta la 5.7.4, que los cuenta de `training_sessions` y `strength_goals`
+        training_sessions: 0,
+        training_month_days: 0,
+        training_kinds_best_week: 0,
+        strength_goals: 0,
     };
     let out = res[0]
         .results::<CatalogRow>()?

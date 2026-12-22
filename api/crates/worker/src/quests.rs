@@ -48,6 +48,8 @@ impl Sums {
             Metric::FocusMinutes => self.focus_minutes,
             Metric::TasksCompleted => self.tasks_completed,
             Metric::DiaryEntries => self.diary_entries,
+            // sin sesiones hasta la 5.7.4, que suma los días de `training_sessions`
+            Metric::TrainingDays => 0,
         }
     }
 }
@@ -369,6 +371,7 @@ mod tests {
             Metric::FocusMinutes => 1,
             Metric::TasksCompleted => 2,
             Metric::DiaryEntries => 3,
+            Metric::TrainingDays => unimplemented!("la suma de entrenamiento llega en la 5.7.4"),
         };
         if !already && !progress(q.target, sums(c, &p)[metric]).1 {
             return Err(409);

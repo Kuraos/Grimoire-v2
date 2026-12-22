@@ -25,6 +25,8 @@ pub enum Metric {
     TasksCompleted,
     /// Entradas escritas (`written = 1`).
     DiaryEntries,
+    /// Días distintos con sesión de entrenamiento (`local_date`), sin importar cuántas.
+    TrainingDays,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,9 +61,9 @@ const fn t(
     }
 }
 
-/// Copiadas de `QUEST_TEMPLATES`, en su orden. `daily_ledger`, `weekly_ledger_5` (erario) y
-/// `weekly_training_3` (entrenamiento) entran con sus módulos (decisión 2).
-pub const TEMPLATES: [QuestTemplate; 6] = {
+/// Copiadas de `QUEST_TEMPLATES`, en su orden. `daily_ledger` y `weekly_ledger_5` (erario)
+/// entran con su módulo (decisión 2); `weekly_training_3` entró con el entrenamiento (5.7.2).
+pub const TEMPLATES: [QuestTemplate; 7] = {
     use Metric::*;
     use Scope::*;
     [
@@ -118,6 +120,17 @@ pub const TEMPLATES: [QuestTemplate; 6] = {
             "3 entradas de diario",
             "book",
             50,
+        ),
+        // una sola de entrenamiento, semanal y sobre presentarse: una diaria empujaría a entrenar
+        // todos los días, que es como uno se lesiona (v1)
+        t(
+            "weekly_training_3",
+            Weekly,
+            TrainingDays,
+            3,
+            "Tres días de palestra",
+            "barbell",
+            60,
         ),
     ]
 };

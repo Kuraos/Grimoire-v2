@@ -5,8 +5,15 @@
 //! y no paga; el peso corporal no da XP, racha ni logro. Pesos en gramos y distancias en metros,
 //! siempre enteros; todo lo derivado (1RM, ritmo, volumen, tendencia) se calcula, no se guarda.
 
-use chrono::{Duration, NaiveDate};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use chrono::{Datelike, Duration, NaiveDate};
 use uuid::Uuid;
+
+use crate::reviews::week_bounds;
+
+pub mod catalog;
+pub use catalog::{CATALOG, CatalogExercise, TEMPLATES, Template};
 
 // Techos de cordura de la v1 (`constants.py`): filtran erratas, no son límites físicos.
 pub const MAX_WEIGHT_G: i64 = 1_000_000;
@@ -402,4 +409,237 @@ pub fn exercise_id(raw: &str) -> Option<Uuid> {
         &Uuid::NAMESPACE_URL,
         format!("urn:grimoire:exercise:{key}").as_bytes(),
     ))
+}
+
+// --------------------------------------------------------------------------- progresión
+
+/// Sesiones seguidas con el ejercicio dominado, y series dominadas por sesión, antes de sugerir
+/// el siguiente (v1: `HINT_SESSIONS`, `HINT_SETS`). La pista no da XP.
+pub const HINT_SESSIONS: usize = 2;
+pub const HINT_SETS: usize = 3;
+
+/// Un ejercicio **sin archivar**, con lo que necesita la pista.
+#[derive(Debug, Clone, Copy)]
+pub struct HintExercise<'a> {
+    pub id: &'a str,
+    pub progresses_from: Option<&'a str>,
+    pub mastery_reps: Option<u32>,
+}
+
+/// Una serie de un candidato o de un sucesor, con su sesión y su día.
+#[derive(Debug, Clone, Copy)]
+pub struct HintSet<'a> {
+    pub exercise_id: &'a str,
+    pub session_id: &'a str,
+    pub local_date: NaiveDate,
+    pub reps: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hint<'a> {
+    pub exercise_id: &'a str,
+    pub next_exercise_ids: Vec<&'a str>,
+    pub mastery_reps: u32,
+    pub sessions_ok: usize,
+}
+
+/// Ejercicios dominados en sus `HINT_SESSIONS` últimas sesiones (en cada una, al menos
+/// `HINT_SETS` series con `mastery_reps`) que tienen un sucesor sin archivar y ninguno entrenado
+/// todavía (v1: `progression_hints`). En el orden de `exercises`.
+///
+/// Basta con que `sets` traiga, de cada candidato, las series de sus últimas `HINT_SESSIONS`
+/// sesiones, y de cada sucesor, alguna serie si lo hay: el worker no necesita leer el historial
+/// entero. Dos sesiones del mismo día se ordenan por id (UUID v7: la última creada primero); la
+/// v1 las dejaba en el orden de la consulta.
+pub fn progression_hints<'a>(
+    exercises: &[HintExercise<'a>],
+    sets: &[HintSet<'_>],
+) -> Vec<Hint<'a>> {
+    let mut children: HashMap<&str, Vec<&'a str>> = HashMap::new();
+    for e in exercises {
+        if let Some(parent) = e.progresses_from {
+            children.entry(parent).or_default().push(e.id);
+        }
+    }
+    // ejercicio -> sesión -> (día, reps)
+    let mut per: HashMap<&str, HashMap<&str, (NaiveDate, Vec<u32>)>> = HashMap::new();
+    for s in sets {
+        per.entry(s.exercise_id)
+            .or_default()
+            .entry(s.session_id)
+            .or_insert_with(|| (s.local_date, Vec::new()))
+            .1
+            .push(s.reps);
+    }
+    exercises
+        .iter()
+        .filter_map(|e| {
+            let mastery = e.mastery_reps.filter(|m| *m > 0)?;
+            let next = children.get(e.id)?;
+            if next.iter().any(|c| per.contains_key(c)) {
+                return None;
+            }
+            let mut sessions: Vec<_> = per.get(e.id)?.iter().collect();
+            sessions.sort_by(|(ia, (da, _)), (ib, (db, _))| db.cmp(da).then(ib.cmp(ia)));
+            let recent = &sessions[..sessions.len().min(HINT_SESSIONS)];
+            let mastered = recent.len() == HINT_SESSIONS
+                && recent.iter().all(|(_, (_, reps))| {
+                    reps.iter().filter(|r| **r >= mastery).count() >= HINT_SETS
+                });
+            mastered.then(|| Hint {
+                exercise_id: e.id,
+                next_exercise_ids: next.clone(),
+                mastery_reps: mastery,
+                sessions_ok: recent.len(),
+            })
+        })
+        .collect()
+}
+
+/// Las series de un ejercicio en un día: (reps, gramos).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DaySets {
+    pub local_date: NaiveDate,
+    pub sets: Vec<(u32, i64)>,
+}
+
+/// Un punto de la curva de un ejercicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExercisePoint {
+    pub local_date: NaiveDate,
+    pub top_weight_g: i64,
+    /// El mejor 1RM de Epley del día.
+    pub est_1rm_g: i64,
+    /// Entre las series del peso máximo, la de más repeticiones.
+    pub reps_at_top: u32,
+    /// La serie del mejor 1RM tiene más de diez repeticiones.
+    pub low_confidence: bool,
+    /// El peso máximo supera todo lo anterior. Se dibuja, no se paga.
+    pub is_record: bool,
+}
+
+/// La curva de los últimos `limit` días con series (v1: `exercise_progress`). `days` en orden de
+/// fecha; `prior_record` es el peso máximo de antes de `days`. El récord se mide contra todo el
+/// historial previo, el que llega en `prior_record` y el de los días de `days` que quedan fuera
+/// del límite: la v1 lo empezaba en 0 dentro de la ventana y el primer punto siempre era récord
+/// (fila 69).
+pub fn exercise_points(days: &[DaySets], prior_record: i64, limit: usize) -> Vec<ExercisePoint> {
+    let days: Vec<&DaySets> = days.iter().filter(|d| !d.sets.is_empty()).collect();
+    let (before, window) = days.split_at(days.len().saturating_sub(limit));
+    let top = |d: &DaySets| d.sets.iter().map(|(_, w)| *w).max().unwrap_or(0);
+    let mut record = before.iter().map(|d| top(d)).fold(prior_record, i64::max);
+    window
+        .iter()
+        .map(|d| {
+            let top_weight_g = top(d);
+            let reps_at_top = d
+                .sets
+                .iter()
+                .filter(|(_, w)| *w == top_weight_g)
+                .map(|(r, _)| *r)
+                .max()
+                .unwrap_or(0);
+            // la primera serie que supera estrictamente, como la v1: con todo en 0 kg el 1RM es 0
+            // y la confianza se mide con 1 repetición
+            let (mut best, mut best_reps) = (0, 1);
+            for &(reps, weight) in &d.sets {
+                let est = epley_g(weight, reps);
+                if est > best {
+                    (best, best_reps) = (est, reps);
+                }
+            }
+            let is_record = top_weight_g > record;
+            record = record.max(top_weight_g);
+            ExercisePoint {
+                local_date: d.local_date,
+                top_weight_g,
+                est_1rm_g: best,
+                reps_at_top,
+                low_confidence: low_confidence(best_reps),
+                is_record,
+            }
+        })
+        .collect()
+}
+
+// --------------------------------------------------------------------------- volumen
+
+/// Volumen de un día y un grupo (`None`: ejercicio sin grupo).
+#[derive(Debug, Clone, Copy)]
+pub struct VolumeRow<'a> {
+    pub local_date: NaiveDate,
+    pub muscle_group: Option<&'a str>,
+    pub volume_g: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VolumeWeek<'a> {
+    /// El lunes.
+    pub week_start: NaiveDate,
+    /// En el orden de `MUSCLE_GROUPS`, sin grupo al final. Un grupo aparece si tiene alguna fila,
+    /// aunque su volumen sea 0 (series sin lastre), como en la v1.
+    pub groups: Vec<(Option<&'a str>, i64)>,
+}
+
+/// Volumen de fuerza de las `weeks` semanas que acaban en la de hoy, de la más vieja a la actual,
+/// todas aunque estén vacías (v1: `stats`). Las filas fuera de esas semanas se ignoran.
+pub fn weekly_volume<'a>(
+    rows: &[VolumeRow<'a>],
+    today: NaiveDate,
+    weeks: u32,
+) -> Vec<VolumeWeek<'a>> {
+    let monday = week_bounds(today).0;
+    let first = monday - Duration::weeks(i64::from(weeks.max(1)) - 1);
+    let rank = |g: Option<&str>| {
+        g.map_or(usize::MAX, |k| {
+            MUSCLE_GROUPS
+                .iter()
+                .position(|m| m.key == k)
+                .unwrap_or(MUSCLE_GROUPS.len())
+        })
+    };
+    let mut buckets: BTreeMap<NaiveDate, BTreeMap<(usize, Option<&'a str>), i64>> = (0..weeks
+        .max(1))
+        .map(|i| (first + Duration::weeks(i64::from(i)), BTreeMap::new()))
+        .collect();
+    for r in rows {
+        let wk = week_bounds(r.local_date).0;
+        if let Some(groups) = buckets.get_mut(&wk) {
+            *groups
+                .entry((rank(r.muscle_group), r.muscle_group))
+                .or_insert(0) += r.volume_g;
+        }
+    }
+    buckets
+        .into_iter()
+        .map(|(week_start, groups)| VolumeWeek {
+            week_start,
+            groups: groups.into_iter().map(|((_, g), v)| (g, v)).collect(),
+        })
+        .collect()
+}
+
+// --------------------------------------------------------------------------- contadores de logros
+
+/// Días distintos con sesión en el mes más entrenado (v1: métrica `training_month_days`). Con las
+/// fechas de un solo mes, son los días de ese mes (decisión 10).
+pub fn best_month_days(dates: &[NaiveDate]) -> u32 {
+    let mut months: HashMap<(i32, u32), BTreeSet<NaiveDate>> = HashMap::new();
+    for d in dates {
+        months.entry((d.year(), d.month())).or_default().insert(*d);
+    }
+    months.values().map(|s| s.len() as u32).max().unwrap_or(0)
+}
+
+/// Modalidades distintas en la mejor semana ISO (v1: `_best_week_kinds`). Con las sesiones de
+/// una sola semana, las de esa semana (decisión 10).
+pub fn best_week_kinds(sessions: &[(Kind, NaiveDate)]) -> u32 {
+    let mut weeks: HashMap<NaiveDate, Vec<Kind>> = HashMap::new();
+    for (kind, d) in sessions {
+        let kinds = weeks.entry(week_bounds(*d).0).or_default();
+        if !kinds.contains(kind) {
+            kinds.push(*kind);
+        }
+    }
+    weeks.values().map(|k| k.len() as u32).max().unwrap_or(0)
 }
