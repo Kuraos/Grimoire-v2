@@ -1,6 +1,6 @@
 # Fase 5.7 — Entrenamiento
 
-**Estado: plan propuesto el 2026-12-22, pendiente de aprobación.**
+**Estado: plan aprobado por Johan el 2026-12-22** (decisiones 1 a 11 con la opción propuesta).
 
 Depende de: hábitos (`POST /habits/{id}/complete`, con su `local_date` y su id del cliente), XP y
 `xp_log` con `mark_id`, logros (los siete de la palestra están en `NOT_PORTED`), misiones
