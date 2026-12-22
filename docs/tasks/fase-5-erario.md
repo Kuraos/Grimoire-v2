@@ -481,3 +481,14 @@ medirlas en la 5.8.4.
   cuadren con el total. Quedó en la fila 79.
 - **5.8.2:** `daily_ledger` ya sale en la tarjeta de misiones y no se puede cumplir hasta que exista
   `POST /ledger/entries` (5.8.3): no desplegar entre medias.
+- **5.8.3:** la consulta de cercos vigentes recorría todos los cercos: sin estadísticas, SQLite ponía
+  `ledger_budgets` como tabla externa del `JOIN` (lo mismo que en la 5.7.4). Un `CROSS JOIN` fija el
+  orden. `every_statement_goes_by_index` falla si una sentencia vuelve a recorrer asientos, cercos o
+  `xp_log`.
+- **5.8.3:** el pago de una reliquia exige que la haya sellado la misma escritura (`achieved_at` igual al
+  instante), y el de un cierre, que lo haya creado (`created_at`). Así lo de la v1 no se paga otra vez
+  en la fase 4 aunque le falte `mark_id`.
+- **5.8.3:** escribir un gasto que no paga nada son 6 filas en D1, no 4 o 5: la tabla, su clave, tres
+  índices y la fila del usuario.
+- **5.8.3:** repetir el nombre de una partida da 409, como en las categorías de hábitos; el plan decía 422
+  para todas las reglas (fila 94).

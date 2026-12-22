@@ -202,13 +202,14 @@ fn non_blank(raw: &str) -> Option<&str> {
     Some(raw.trim()).filter(|s| !s.is_empty())
 }
 
-/// Lo inválido en un arca, una partida o una reliquia.
+/// Lo inválido en un arca, una partida, un cerco o una reliquia.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidLedgerItem {
     Name,
     Color,
     Opening,
     Target,
+    Budget,
 }
 
 impl InvalidLedgerItem {
@@ -218,6 +219,7 @@ impl InvalidLedgerItem {
             Self::Color => "el color debe tener el formato #rrggbb",
             Self::Opening => "el saldo inicial no puede pasar de un billón de pesos",
             Self::Target => "la meta debe estar entre 1 y un billón de pesos",
+            Self::Budget => "el cerco debe estar entre 0 y un billón de pesos",
         }
     }
 }
@@ -251,6 +253,15 @@ pub fn validate_goal(name: &str, target_minor: i64) -> Result<&str, InvalidLedge
         return Err(InvalidLedgerItem::Target);
     }
     Ok(name)
+}
+
+/// Un 0 vale: es «este mes, sin cerco».
+pub fn validate_budget(amount_minor: i64) -> Result<(), InvalidLedgerItem> {
+    if (0..=MAX_AMOUNT).contains(&amount_minor) {
+        Ok(())
+    } else {
+        Err(InvalidLedgerItem::Budget)
+    }
 }
 
 /// Clave con la que el nombre de una partida es único dentro de su tipo (fila 95). Se calcula aquí

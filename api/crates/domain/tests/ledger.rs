@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use grimoire_domain::ledger::{
     AccountKind, EntryFields, EntryKind, Flow, InvalidEntry, InvalidLedgerItem, MAX_AMOUNT,
     MONTH_CLOSE_XP, Movement, balance, category_key, entry_xp, relic_saved, validate_account,
-    validate_category, validate_entry, validate_goal,
+    validate_budget, validate_category, validate_entry, validate_goal,
 };
 
 fn d(s: &str) -> NaiveDate {
@@ -329,6 +329,18 @@ fn a_relic_needs_a_name_and_a_positive_target() {
     assert_eq!(
         validate_goal("Sable", MAX_AMOUNT + 1),
         Err(InvalidLedgerItem::Target)
+    );
+}
+
+#[test]
+fn a_budget_goes_from_zero_to_the_cap() {
+    // v1 `test_budget_rejects_a_negative_cerco`; 0 es «este mes, sin cerco»
+    assert!(validate_budget(0).is_ok());
+    assert!(validate_budget(MAX_AMOUNT).is_ok());
+    assert_eq!(validate_budget(-1), Err(InvalidLedgerItem::Budget));
+    assert_eq!(
+        validate_budget(MAX_AMOUNT + 1),
+        Err(InvalidLedgerItem::Budget)
     );
 }
 

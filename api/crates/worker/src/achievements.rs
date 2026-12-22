@@ -146,6 +146,7 @@ mod tests {
             include_str!("../../../migrations/0011_calendar_events.sql"),
             include_str!("../../../migrations/0012_training.sql"),
             include_str!("../../../migrations/0013_training_indexes.sql"),
+            include_str!("../../../migrations/0014_ledger.sql"),
         ))
         .unwrap();
         c

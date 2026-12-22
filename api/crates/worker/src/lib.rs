@@ -17,6 +17,7 @@ mod calendar;
 mod categories;
 mod diary;
 mod habits;
+mod ledger;
 mod pomodoro;
 mod projects;
 mod quests;
@@ -140,6 +141,25 @@ async fn fetch(req: HttpRequest, env: Env, _ctx: worker::Context) -> worker::Res
                 "/training/catalog/calistenia",
                 post(training::install_catalog),
             )
+            .route("/ledger/entries", post(ledger::create_entry))
+            .route(
+                "/ledger/entries/{id}",
+                put(ledger::update_entry).delete(ledger::remove_entry),
+            )
+            .route("/ledger/reviews/{month}", put(ledger::save_review))
+            .route("/ledger/accounts", post(ledger::create_account))
+            .route(
+                "/ledger/accounts/{id}",
+                patch(ledger::update_account).delete(ledger::remove_account),
+            )
+            .route("/ledger/categories", post(ledger::create_category))
+            .route(
+                "/ledger/categories/{id}",
+                patch(ledger::update_category).delete(ledger::remove_category),
+            )
+            .route("/ledger/budgets/{month}", put(ledger::set_budgets))
+            .route("/ledger/goals", post(ledger::create_goal))
+            .route("/ledger/goals/{id}", delete(ledger::remove_goal))
             .route("/achievements", get(achievements::list))
             .route("/stats", get(stats::stats))
             .route("/user", get(user::read).patch(user::rename))
