@@ -1,5 +1,9 @@
 //! Curva de XP, títulos y multiplicador de racha (v1: `backend/constants.py`).
 
+use chrono::{Days, NaiveDate};
+
+use crate::habits::GRACE_DAYS;
+
 /// Nivel para un XP total. XP negativo (deshacer, penalizaciones) cuenta como 0.
 ///
 /// `floor(sqrt(xp / 100))` en enteros: con `n = xp / 100` truncado, la parte
@@ -115,5 +119,18 @@ pub fn award_xp(current_xp: i64, amount: i64) -> XpChange {
         new_level,
         title: title_for_level(new_level),
         leveled_up: new_level > xp_to_level(current_xp),
+    }
+}
+
+/// Día al que se le paga el XP de asentar (entrenamiento y erario): el del acto (`logged_on`, el
+/// día local en que se pulsó guardar), si está dentro de la gracia del ADR 0005; si no, hoy. Nunca
+/// el de lo asentado: anotar de una sentada las sesiones o los gastos de la semana pasada es un día
+/// de constancia, no cuatro (fase-5-entrenamiento.md, decisión 6; fase-5-erario.md, decisión 5).
+pub fn pay_day(logged_on: NaiveDate, today: NaiveDate) -> NaiveDate {
+    let earliest = today - Days::new(GRACE_DAYS);
+    if (earliest..=today).contains(&logged_on) {
+        logged_on
+    } else {
+        today
     }
 }

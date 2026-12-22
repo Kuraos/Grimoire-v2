@@ -6,6 +6,7 @@ pub mod calendar;
 pub mod diary;
 pub mod habits;
 pub mod ics;
+pub mod ledger;
 pub mod lives;
 pub mod pomodoro;
 pub mod quests;

@@ -471,3 +471,8 @@ medirlas en la 5.8.4.
 ---
 
 ## Hallazgos
+
+- **5.8.1:** `training::training_day` y `LOGGED_ON_GRACE_DAYS` pasaron a `xp::pay_day`, que usa
+  `habits::GRACE_DAYS` (la misma gracia de 2 días del ADR 0005, que estaba escrita dos veces).
+- **5.8.1:** la v1 acepta cualquier texto como color de un arca o partida; aquí se exige `#rrggbb`, igual
+  que en el calendario (fila 67). Quedó en la fila 95.

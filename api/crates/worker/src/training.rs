@@ -22,9 +22,9 @@ use grimoire_domain::training::{
     Kind, STRENGTH_GOAL_XP, SessionFields, Set, VolumeRow, available_templates, best_month_days,
     best_week_kinds, body_trend, epley_g, exercise_id, exercise_points, goal_reached,
     hint_window_start, low_confidence, muscle_group, pace_s_per_km, progression_hints, session_xp,
-    training_day, validate_body_metric, validate_goal, validate_session, volume_g, weekly_volume,
+    validate_body_metric, validate_goal, validate_session, volume_g, weekly_volume,
 };
-use grimoire_domain::xp::award_xp;
+use grimoire_domain::xp::{award_xp, pay_day};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use worker::query;
@@ -278,7 +278,7 @@ pub(crate) struct Checked {
     pub id: String,
     pub kind: Kind,
     pub local_date: NaiveDate,
-    /// Día al que se le paga el XP (`training_day`).
+    /// Día al que se le paga el XP (`xp::pay_day`).
     pub pay_day: NaiveDate,
     pub cardio_kind: Option<CardioKind>,
     pub habit_id: Option<String>,
@@ -343,7 +343,7 @@ pub(crate) fn check_session(b: &NewSession, today: NaiveDate) -> Result<Checked,
         id,
         kind,
         local_date,
-        pay_day: training_day(logged_on, today),
+        pay_day: pay_day(logged_on, today),
         cardio_kind,
         habit_id,
         habit_mark_id,
@@ -1703,7 +1703,7 @@ mod tests {
             id: id.to_owned(),
             kind,
             local_date: d(on),
-            pay_day: training_day(d(logged_on), d(TODAY)),
+            pay_day: pay_day(d(logged_on), d(TODAY)),
             cardio_kind: None,
             habit_id: None,
             habit_mark_id: None,

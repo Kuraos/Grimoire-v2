@@ -9,10 +9,11 @@ use chrono::NaiveDate;
 use grimoire_domain::training::{
     BodyMetricKind, CardioKind, Goal, InvalidGoal, InvalidSession, Kind, MUSCLE_GROUPS,
     SessionFields, Set, body_trend, epley_g, exercise_id, goal_progress, goal_reached,
-    low_confidence, muscle_group, normalize_name, pace_s_per_km, training_day, validate_goal,
-    validate_session, volume_g,
+    low_confidence, muscle_group, normalize_name, pace_s_per_km, validate_goal, validate_session,
+    volume_g,
 };
 use grimoire_domain::training::{InvalidBodyMetric, session_xp, validate_body_metric};
+use grimoire_domain::xp::pay_day;
 
 fn d(s: &str) -> NaiveDate {
     s.parse().unwrap()
@@ -274,20 +275,17 @@ fn kinds_round_trip() {
 // ---------------------------------------------------------------- XP del día
 
 #[test]
-fn the_training_day_is_the_day_of_the_act() {
+fn the_paid_day_is_the_day_of_the_act() {
     let today = d(TODAY);
     // dentro de la gracia de dos días: el día en que se pulsó guardar
-    assert_eq!(training_day(today, today), today);
-    assert_eq!(training_day(d("2026-12-21"), today), d("2026-12-21"));
-    assert_eq!(training_day(d("2026-12-20"), today), d("2026-12-20"));
+    assert_eq!(pay_day(today, today), today);
+    assert_eq!(pay_day(d("2026-12-21"), today), d("2026-12-21"));
+    assert_eq!(pay_day(d("2026-12-20"), today), d("2026-12-20"));
     // más viejo, o de un reloj adelantado: hoy
-    assert_eq!(training_day(d("2026-12-19"), today), today);
-    assert_eq!(training_day(d("2026-12-23"), today), today);
+    assert_eq!(pay_day(d("2026-12-19"), today), today);
+    assert_eq!(pay_day(d("2026-12-23"), today), today);
     // cruza el año
-    assert_eq!(
-        training_day(d("2026-12-31"), d("2027-01-02")),
-        d("2026-12-31")
-    );
+    assert_eq!(pay_day(d("2026-12-31"), d("2027-01-02")), d("2026-12-31"));
 }
 
 // ---------------------------------------------------------------- metas

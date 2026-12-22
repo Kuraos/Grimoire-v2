@@ -28,8 +28,6 @@ pub const EPLEY_CONFIDENT_REPS: u32 = 10;
 pub const TRAINING_DAY_XP: i64 = 5;
 /// XP plano de una meta de fuerza sellada (v1: `BASE_XP["strength_goal_achieved"]`).
 pub const STRENGTH_GOAL_XP: i64 = 50;
-/// Días hacia atrás que vale el día del acto (`logged_on`), la gracia del ADR 0005 (decisión 6).
-pub const LOGGED_ON_GRACE_DAYS: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -307,18 +305,6 @@ pub fn pace_s_per_km(distance_m: Option<i64>, duration_s: Option<i64>) -> Option
 /// Volumen de fuerza: Σ reps × gramos.
 pub fn volume_g(sets: &[Set]) -> i64 {
     sets.iter().map(|s| i64::from(s.reps) * s.weight_g).sum()
-}
-
-/// Día al que se le paga el XP del entrenamiento: el del acto (`logged_on`, el día local en que
-/// se pulsó guardar), si está dentro de la gracia; si no, hoy. Nunca el de la sesión: anotar de
-/// una sentada las sesiones de la semana pasada es un día de constancia, no cuatro (decisión 6).
-pub fn training_day(logged_on: NaiveDate, today: NaiveDate) -> NaiveDate {
-    let earliest = today - Duration::days(LOGGED_ON_GRACE_DAYS);
-    if (earliest..=today).contains(&logged_on) {
-        logged_on
-    } else {
-        today
-    }
 }
 
 /// Una meta de fuerza, con lo que decide si se sella.
