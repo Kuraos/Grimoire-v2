@@ -523,3 +523,13 @@ medirlas en la 5.8.4.
 - **5.8.5:** el servidor no guarda color de reliquia (fila 92): el porcentaje del anillo de `RelicRail`
   va en arcano. `CategoryTrend` sigue con la forma de la v1 (`LedgerStats`) hasta la 5.8.6, que
   también trae las peticiones directas, la de cerrar el mes y la query `['ledger','usage']`.
+- **5.8.6:** en el teléfono el libro muestra 15 filas y «Ver los N asientos»: con un mes de más de 100,
+  arcas y reliquias quedaban a unas diez pantallas. En tablet sale entero, como en la v1.
+- **5.8.6:** `CategoryTrend` recibe la serie ya resuelta (`trendRows`) e incluye «Sin partida» (fila 89);
+  `LedgerStats` desaparece. `BudgetRail`, `RelicRail` y `SpendDaily` pierden `currency` (fila 91).
+- **5.8.6:** un cierre sin señal ya se ve como cerrado, igual que la reseña semanal. El XP y el logro
+  llegan al sincronizar.
+- **5.8.6:** la reliquia retirada no se puede restaurar (no hay `PATCH`, fila 92): el diálogo lo dice.
+- **5.8.6:** el color de una partida se guarda al cerrar el selector y no con cada tono; un nombre vacío
+  o repetido vuelve al anterior; un cerco negativo es un error y no un cero, como en la v1.
+- **5.8.6:** la card «Partidas del mes» se llama «Partidas»: con sus dos botones, el título se partía.

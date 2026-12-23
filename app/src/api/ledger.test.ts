@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import {
-  applyLedgerQueue, dailySpend, filterEntries, planEntry, ledgerRequests, shiftMonth, unsyncedEntries, type EntryDraft,
+  applyLedgerQueue, applyCloseQueue, canClose, dailySpend, parseBudget, trendRows, filterEntries, planEntry, ledgerRequests, shiftMonth, unsyncedEntries, type EntryDraft,
 } from './ledger'
 import { persistedQuery } from './sync'
 import { summarizeResults, syncedSummary } from './user'
@@ -181,4 +181,56 @@ test('un asiento sincronizado tarde se cuenta como asiento, no como marca', () =
   })
   const s = summarizeResults([result('/ledger/entries', 5), result('/ledger/entries', 0), result('/ledger/reviews/2026-11', 30)])
   expect(syncedSummary(s)).toBe('1 asiento · 1 reseña · +35 XP')
+})
+
+test('el mes se cierra desde su último día y con algún asiento', () => {
+  expect(canClose('2026-12', 1, '2026-12-30')).toBe(false)
+  expect(canClose('2026-12', 1, '2026-12-31')).toBe(true)
+  expect(canClose('2026-11', 1, TODAY)).toBe(true)
+  expect(canClose('2026-11', 0, TODAY)).toBe(false)
+  expect(canClose('2028-02', 1, '2028-02-28')).toBe(false)
+})
+
+describe('applyCloseQueue', () => {
+  const text = { what_worked: 'El cerco', what_leaked: null, next_change: null, rating: 4 }
+  const close = ledgerRequests.close('2026-11', 'r1', text)
+
+  test('un cierre en cola ya cuenta como cerrado, y solo en su mes', () => {
+    expect(close).toMatchObject({ method: 'PUT', path: '/ledger/reviews/2026-11', body: { id: 'r1', ...text } })
+    expect(applyCloseQueue(null, '2026-11', [queued(close)])).toMatchObject({ id: 'r1', ...text })
+    expect(applyCloseQueue(null, '2026-10', [queued(close)])).toBeNull()
+  })
+
+  test('uno rechazado no cierra nada', () => {
+    expect(applyCloseQueue(null, '2026-11', [queued(close, 'error')])).toBeNull()
+  })
+
+  test('el cierre no se confunde con un asiento', () => {
+    expect(unsyncedEntries([queued(close)])).toBe(0)
+  })
+})
+
+test('un cerco en blanco es cero; uno negativo o pasado del tope no vale', () => {
+  expect(parseBudget('')).toBe(0)
+  expect(parseBudget('250.000')).toBe(250_000)
+  expect(parseBudget('-5')).toBeNull()
+  expect(parseBudget('abc')).toBeNull()
+  expect(parseBudget('1.000.000.000.001')).toBeNull()
+})
+
+test('la serie apila cada partida por su id y trae el gasto sin partida (fila 89)', () => {
+  const cats = [
+    { id: 'a', name: 'Hogar', color: '#111111' }, { id: 'b', name: 'Ocio', color: '#222222' }, { id: 'c', name: 'Nada', color: '#333333' },
+  ]
+  const { months, series } = trendRows([
+    { month: '2026-12', category_id: 'b', total_minor: 5 },
+    { month: '2026-11', category_id: null, total_minor: 7 },
+    { month: '2026-11', category_id: 'a', total_minor: 3 },
+  ], cats)
+  expect(months).toEqual(['2026-11', '2026-12'])
+  expect(series).toEqual([
+    { name: 'Hogar', color: '#111111', totals: [3, 0] },
+    { name: 'Ocio', color: '#222222', totals: [0, 5] },
+    { name: 'Sin partida', color: 'var(--gr-cat-otro)', totals: [7, 0] },
+  ])
 })

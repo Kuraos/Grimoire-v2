@@ -20,12 +20,11 @@ const FILL: Record<string, string> = {
   over: "var(--gr-oxblood)",
 };
 
-export function BudgetRail({ name, color, spent, budget, currency }: {
+export function BudgetRail({ name, color, spent, budget }: {
   name: string;
   color: string;
   spent: number;
   budget: number;
-  currency: string;
 }) {
   const state = budgetState(spent, budget);
   const pct = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
@@ -40,10 +39,10 @@ export function BudgetRail({ name, color, spent, budget, currency }: {
         </span>
         <span className="tabular whitespace-nowrap text-[var(--text-muted)]">
           <span className="font-semibold text-[var(--text-primary)]">
-            {formatMoney(spent, currency)}
+            {formatMoney(spent)}
           </span>
           {" / "}
-          {formatMoney(budget, currency)}
+          {formatMoney(budget)}
         </span>
       </div>
       <div
@@ -52,7 +51,7 @@ export function BudgetRail({ name, color, spent, budget, currency }: {
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`${name}: ${formatMoney(spent, currency)} de ${formatMoney(budget, currency)}`}
+        aria-label={`${name}: ${formatMoney(spent)} de ${formatMoney(budget)}`}
       >
         <div
           className="h-full rounded-xs transition-[width]"
@@ -63,7 +62,7 @@ export function BudgetRail({ name, color, spent, budget, currency }: {
           cifra, que es lo que de verdad se puede accionar. */}
       {state === "over" && (
         <div className="mt-1 tabular text-2xs text-[var(--gr-oxblood)]">
-          {formatMoney(-left, currency)} por encima
+          {formatMoney(-left)} por encima
         </div>
       )}
     </div>

@@ -12,10 +12,10 @@ import type { SavingsGoal } from "../../types";
  *
  * Un saldo alto no es oro. Una reliquia alcanzada sí.
  */
-export function RelicRail({ goal, currency, onContribute }: {
+export function RelicRail({ goal, onContribute, onRetire }: {
   goal: SavingsGoal;
-  currency: string;
   onContribute?: (goal: SavingsGoal) => void;
+  onRetire?: (goal: SavingsGoal) => void;
 }) {
   const done = goal.achieved_at !== null;
   const pct = Math.max(0, Math.min(100, (goal.saved_minor / goal.target_minor) * 100));
@@ -24,31 +24,38 @@ export function RelicRail({ goal, currency, onContribute }: {
   return (
     <div className="flex items-start gap-3.5"
          role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
-         aria-label={`${goal.name}: ${formatMoney(goal.saved_minor, currency)} de ${formatMoney(goal.target_minor, currency)}`}>
+         aria-label={`${goal.name}: ${formatMoney(goal.saved_minor)} de ${formatMoney(goal.target_minor)}`}>
       <RelicRing pct={pct} done={done} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="truncate text-sm text-[var(--text-primary)]">{goal.name}</span>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 break-words text-sm text-[var(--text-primary)]">{goal.name}</span>
           {done && (
             <span className="shrink-0 font-label text-2xs text-[var(--gr-gilded)]">Reliquia obtenida</span>
           )}
         </div>
         <div className="mt-0.5 tabular text-xs text-[var(--text-muted)]">
           <span className={done ? "text-[var(--gr-gilded-bright)]" : "text-[var(--text-body)]"}>
-            {formatMoney(goal.saved_minor, currency)}
+            {formatMoney(goal.saved_minor)}
           </span>
           {" de "}
-          {formatMoney(goal.target_minor, currency)}
+          {formatMoney(goal.target_minor)}
         </div>
         {!done && (
-          <div className="mt-1 flex items-baseline gap-2 text-2xs">
-            <span className="tabular text-[var(--text-faint)]">
-              Faltan {formatMoney(left, currency)}
-              {goal.deadline ? ` · antes del ${goal.deadline}` : ""}
-            </span>
-            {onContribute && (
-              <button className="text-[var(--purple-main)] hover:underline" onClick={() => onContribute(goal)}>
+          <div className="mt-1 text-2xs tabular text-[var(--text-faint)]">
+            Faltan {formatMoney(left)}
+            {goal.deadline && <> · <span className="whitespace-nowrap">antes del {goal.deadline}</span></>}
+          </div>
+        )}
+        {(onRetire || (onContribute && !done)) && (
+          <div className="flex gap-4 text-2xs lg:mt-1">
+            {onContribute && !done && (
+              <button className="min-h-11 text-[var(--purple-main)] hover:underline lg:min-h-0" aria-label={`Aportar a «${goal.name}»`} onClick={() => onContribute(goal)}>
                 Aportar
+              </button>
+            )}
+            {onRetire && (
+              <button className="min-h-11 text-[var(--text-faint)] hover:text-[var(--danger)] hover:underline lg:min-h-0" aria-label={`Retirar «${goal.name}»`} onClick={() => onRetire(goal)}>
+                Retirar
               </button>
             )}
           </div>

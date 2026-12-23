@@ -1,33 +1,41 @@
 import { useMemo, useState } from "react";
 import {
-  IconAlertTriangle, IconArrowsExchange, IconChevronLeft, IconChevronRight, IconPencil, IconPlus, IconSearch, IconTrash,
+  IconAdjustments, IconAlertTriangle, IconArrowsExchange, IconCheck, IconChevronLeft, IconChevronRight, IconLock,
+  IconPencil, IconPlus, IconSearch, IconTag, IconTrash, IconWallet,
 } from "@tabler/icons-react";
 import {
-  filterEntries, isUnclassified, ledgerActions, planEntry, shiftMonth, useLedger, useLedgerMonth, type EntryDraft,
-  type EntryFilter,
+  NO_CATEGORY, canClose, dailySpend, filterEntries, isUnclassified, ledgerActions, ledgerRequests, monthLabel, planEntry,
+  shiftMonth, trendRows, useLedger, useLedgerDirect, useLedgerMonth, type EntryDraft, type EntryFilter,
 } from "../api/ledger";
 import { useToday } from "../api/home";
+import { CategoryTrend } from "../components/charts/CategoryTrend";
+import { SpendDaily } from "../components/charts/SpendDaily";
 import { SpendDonut } from "../components/charts/SpendDonut";
+import { BudgetRail } from "../components/ui/BudgetRail";
 import { Card } from "../components/ui/Card";
 import { Figure } from "../components/ui/Figure";
 import { Modal, Field } from "../components/ui/Modal";
+import { RelicRail } from "../components/ui/RelicRail";
+import { SectionBand } from "../components/ui/SectionBand";
 import { UndoCountdown } from "../components/ui/UndoCountdown";
 import { PageHeader } from "../components/layout/PageHeader";
+import { confirm } from "../confirm";
 import { useIsDesktop } from "../hooks/useMediaQuery";
-import { MONTHS_ES, entrySign, formatMoney, toRoman } from "../utils";
-import type { Account, EntryKind, LedgerCategory, LedgerEntry, LedgerOverview, LedgerSummary, SavingsGoal } from "../types";
+import { entrySign, formatMoney, toRoman } from "../utils";
+import { AccountModal, BudgetModal, CategoriesModal, CloseMonthModal, ContributeModal, GoalModal } from "./ErarioModals";
+import type {
+  Account, CategoryTotal, EntryKind, LedgerCategory, LedgerEntry, LedgerOverview, LedgerSummary, SavingsGoal,
+} from "../types";
 
 /*
- * El Erario de la v1 (`pages/Erario.tsx`), fase-5-erario.md, 5.8.5: la rúbrica, el libro y el
- * asiento. Arcas, partidas, cercos, reliquias, cierre y gráficas llegan en la 5.8.6.
+ * El Erario de la v1 (`pages/Erario.tsx`), fase-5-erario.md, 5.8.5 y 5.8.6. Los diálogos, salvo el del
+ * asiento, están en `ErarioModals.tsx`.
  *
  * El libro es el del servidor con la cola encima; las cifras, las del servidor, y dicen cuántos
  * asientos les faltan (decisión 7).
  *
- * Teléfono: una columna y el libro en filas apiladas. En `lg:`, la rejilla y la tabla de la v1.
+ * Teléfono: una columna y el libro en filas apiladas, recortado para que lo de abajo quede a mano. En `lg:`, la rejilla y la tabla de la v1.
  */
-
-const NO_CATEGORY = { name: "Sin partida", color: "var(--gr-cat-otro)" };
 
 const FILTERS: { key: EntryFilter; label: string }[] = [
   { key: "all", label: "Todo" },
@@ -37,12 +45,13 @@ const FILTERS: { key: EntryFilter; label: string }[] = [
   { key: "unclassified", label: "Sin partida" },
 ];
 
-function monthLabel(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return `${MONTHS_ES[m - 1]} ${y}`;
-}
-
 const byId = <T extends { id: string }>(rows: T[] | undefined) => new Map((rows ?? []).map((r) => [r.id, r]));
+
+/** El diálogo abierto, si no es el del asiento. */
+type Dialog =
+  | { kind: "budgets" | "catalog" | "goal" | "close" }
+  | { kind: "account"; account: Account | null }
+  | { kind: "contribute"; goal: SavingsGoal };
 
 export default function Erario() {
   const today = useToday();
@@ -50,11 +59,16 @@ export default function Erario() {
   // `null` es el mes en curso: a medianoche del último día cambia solo
   const [picked, setPicked] = useState<string | null>(null);
   const month = picked ?? thisMonth;
-  const { data: ledger } = useLedger();
-  const { query, data, entries, unsynced } = useLedgerMonth(month);
+  const { data: ledger, unsynced: unsyncedTotal } = useLedger();
+  const { query, data, entries, review, unsynced } = useLedgerMonth(month);
   const [filter, setFilter] = useState<EntryFilter>("all");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<LedgerEntry | "new" | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const close = () => setDialog(null);
+  const daily = useMemo(() => dailySpend(entries), [entries]);
+  const trend = useMemo(() => trendRows(ledger?.trend ?? [], ledger?.categories ?? []), [ledger]);
+  const openBudgets = ledger && data ? () => setDialog({ kind: "budgets" }) : undefined;
 
   const go = (delta: number) => {
     const next = shiftMonth(month, delta);
@@ -94,6 +108,7 @@ export default function Erario() {
               current={month === thisMonth}
               categories={ledger?.categories ?? []}
               onNew={ledger ? () => setEditing("new") : undefined}
+              onBudgets={openBudgets}
             />
           ) : offline ? (
             <p className="font-prose text-[var(--text-body)]">
@@ -112,6 +127,8 @@ export default function Erario() {
             unsynced={unsynced}
             unclassified={entries.filter(isUnclassified).length}
             onUnclassified={() => setFilter("unclassified")}
+            closed={review !== null}
+            onReview={data && (review || canClose(month, entries.length, today)) ? () => setDialog({ kind: "close" }) : undefined}
           />
         </Card>
       </div>
@@ -128,6 +145,87 @@ export default function Erario() {
         />
       </div>
 
+      {ledger && (
+        <div className="space-y-3">
+          <Accounts
+            accounts={ledger.accounts}
+            unsynced={unsyncedTotal}
+            onNew={() => setDialog({ kind: "account", account: null })}
+            onEdit={(account) => setDialog({ kind: "account", account })}
+          />
+          <Card
+            named
+            title="Partidas"
+            right={
+              <div className="flex gap-1.5">
+                {/* El catálogo, no el mes: esta card lista lo que tuvo movimiento. Sin rótulo a
+                    propósito: con dos, el título de la card se parte en dos líneas (v1). Por lo mismo
+                    el título ya no dice «del mes», que está en la cabecera. */}
+                <button className={`${CARD_BTN} min-w-11 lg:min-w-0`} onClick={() => setDialog({ kind: "catalog" })}
+                        title="Crear, renombrar y retirar partidas" aria-label="Gestionar las partidas">
+                  <IconTag size={13} />
+                </button>
+                <button className={CARD_BTN} disabled={!openBudgets} onClick={openBudgets} title="Fijar el cerco mensual de cada partida">
+                  <IconAdjustments size={12} /> Asignar
+                </button>
+              </div>
+            }
+          >
+            {data && data.summary.by_category.length > 0 ? (
+              <CategoryTotals rows={data.summary.by_category} categories={ledger.categories} />
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">
+                {data ? "Nada anotado este mes, y ninguna partida con asignación." : "Sin las cifras de este mes."}
+              </p>
+            )}
+            <Unsynced n={unsynced} />
+          </Card>
+          <Relics
+            goals={ledger.goals.filter((g) => !g.archived)}
+            unsynced={unsyncedTotal}
+            canCreate={ledger.accounts.some((a) => !a.archived)}
+            onNew={() => setDialog({ kind: "goal" })}
+            onContribute={(goal) => setDialog({ kind: "contribute", goal })}
+          />
+        </div>
+      )}
+
+      {/* La mirada larga. Va al fondo a propósito: primero el mes, después la tendencia — se decide
+          sobre lo que está pasando, no sobre el histórico (v1). */}
+      {(daily.length > 0 || trend.series.length > 0) && (
+        <div className="grid grid-cols-1 gap-3 lg:col-span-3 lg:grid-cols-2">
+          <Card title="Gasto día a día" rank="pozo">
+            <SpendDaily data={daily} month={month} />
+            <p className="mt-2 text-2xs italic text-[var(--text-faint)]">
+              El día más caro del mes va en rojo. No porque gastar esté mal:
+              porque merece una mirada.
+            </p>
+          </Card>
+          <Card title="Por partida, mes a mes" rank="pozo">
+            <CategoryTrend {...trend} />
+            <Unsynced n={unsyncedTotal} />
+          </Card>
+        </div>
+      )}
+
+      {ledger && dialog?.kind === "account" && <AccountModal account={dialog.account} onClose={close} />}
+      {ledger && dialog?.kind === "catalog" && <CategoriesModal categories={ledger.categories} onClose={close} />}
+      {ledger && dialog?.kind === "goal" && <GoalModal accounts={ledger.accounts.filter((a) => !a.archived)} onClose={close} />}
+      {ledger && dialog?.kind === "contribute" && (
+        <ContributeModal goal={dialog.goal} accounts={ledger.accounts} today={today} onClose={close} />
+      )}
+      {ledger && data && dialog?.kind === "budgets" && (
+        <BudgetModal
+          month={month}
+          categories={ledger.categories.filter((c) => !c.archived && c.kind === "expense")}
+          budgets={data.budgets}
+          onClose={close}
+        />
+      )}
+      {data && dialog?.kind === "close" && (
+        <CloseMonthModal month={month} summary={data.summary} categories={ledger?.categories ?? []} review={review} unsynced={unsynced} onClose={close} />
+      )}
+
       {editing && ledger && (
         <EntryModal
           entry={editing === "new" ? null : editing}
@@ -142,12 +240,13 @@ export default function Erario() {
 
 /* ------------------------------------------------------------------ rúbrica */
 
-function MonthRubric({ summary: s, empty, current, categories, onNew }: {
+function MonthRubric({ summary: s, empty, current, categories, onNew, onBudgets }: {
   summary: LedgerSummary;
   empty: boolean;
   current: boolean;
   categories: LedgerCategory[];
   onNew?: () => void;
+  onBudgets?: () => void;
 }) {
   const spent = useMemo(() => {
     const cats = byId(categories);
@@ -165,9 +264,16 @@ function MonthRubric({ summary: s, empty, current, categories, onNew }: {
         <p className="font-prose text-[var(--text-body)]">
           {current ? "Todavía no has asentado nada este mes." : "Este mes quedó sin asentar."}
         </p>
-        <button className="btn btn-primary mt-3 min-h-11 lg:min-h-0" disabled={!onNew} onClick={onNew}>
-          <IconPlus size={13} /> Anota el primero
-        </button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn btn-primary min-h-11 lg:min-h-0" disabled={!onNew} onClick={onNew}>
+            <IconPlus size={13} /> Anota el primero
+          </button>
+          {s.budget_total_minor === 0 && (
+            <button className="btn min-h-11 lg:min-h-0" disabled={!onBudgets} onClick={onBudgets}>
+              <IconAdjustments size={12} /> Asignar el mes
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -227,12 +333,15 @@ const Money = ({ minor }: { minor: number }) => (
   <span className="tabular text-[var(--text-body)]">{formatMoney(minor)}</span>
 );
 
-function RubricNotices({ unsynced, unclassified, onUnclassified }: {
+function RubricNotices({ unsynced, unclassified, onUnclassified, closed, onReview }: {
   unsynced: number;
   unclassified: number;
   onUnclassified: () => void;
+  closed: boolean;
+  /** sin él, el mes todavía no se puede cerrar */
+  onReview?: () => void;
 }) {
-  if (unsynced === 0 && unclassified === 0) return null;
+  if (unsynced === 0 && unclassified === 0 && !onReview) return null;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
       {unsynced > 0 && (
@@ -244,11 +353,173 @@ function RubricNotices({ unsynced, unclassified, onUnclassified }: {
           {unclassified} sin partida — clasifícalos antes de cerrar el mes
         </button>
       )}
+      {/* El cierre es de lo poco dorado del módulo, y con razón: es una meta que el usuario se fijó
+          y cumplió, no un saldo que tenía (v1). */}
+      {onReview && (
+        <button
+          className={`ml-auto flex min-h-11 items-center gap-1.5 hover:underline lg:min-h-0 ${closed ? "text-[var(--gr-gilded)]" : "text-[var(--purple-main)]"}`}
+          onClick={onReview}
+        >
+          {closed ? <IconCheck size={13} /> : <IconLock size={13} />}
+          {closed ? "Mes cerrado — ver la revisión" : "Cerrar el mes"}
+        </button>
+      )}
     </div>
   );
 }
 
+/* ------------------------------------------------- arcas, partidas, reliquias */
+
+const CARD_BTN = "btn min-h-11 lg:min-h-0";
+
+const Unsynced = ({ n }: { n: number }) =>
+  n > 0 ? <p className="mt-2 text-2xs text-[var(--text-muted)]">Sin contar {n} por sincronizar</p> : null;
+
+function Accounts({ accounts, unsynced, onNew, onEdit }: {
+  accounts: Account[];
+  unsynced: number;
+  onNew: () => void;
+  onEdit: (a: Account) => void;
+}) {
+  const direct = useLedgerDirect();
+  const active = accounts.filter((a) => !a.archived);
+  const retired = accounts.filter((a) => a.archived);
+  return (
+    <Card named title="Arcas" right={
+      <button className={CARD_BTN} onClick={onNew} title="Abrir un arca nueva"><IconPlus size={12} /> Abrir</button>
+    }>
+      {active.length === 0 && <p className="text-xs text-[var(--text-muted)]">Ninguna arca todavía.</p>}
+      {active.map((a) => (
+        <button
+          key={a.id}
+          onClick={() => onEdit(a)}
+          title={`Editar «${a.name}»`}
+          className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-[var(--gr-edge)] py-1.5 text-left text-sm last:border-none hover:text-[var(--purple-main)]"
+        >
+          <span className="flex min-w-0 items-center gap-2 text-[var(--text-body)]">
+            {/* La billetera dice «arca» antes que el nombre; el color va en su trazo (v1). */}
+            <IconWallet size={15} className="shrink-0" style={{ color: a.color }} />
+            <span className="min-w-0 break-words">{a.name}</span>
+          </span>
+          <span className={`tabular shrink-0 font-semibold ${a.balance_minor < 0 ? "text-[var(--danger)]" : "text-[var(--text-primary)]"}`}>
+            {formatMoney(a.balance_minor)}
+          </span>
+        </button>
+      ))}
+      <Unsynced n={unsynced} />
+      {/* Las retiradas, al pie y en tinta tenue: sin esto, archivar era una puerta de un solo sentido (v1). */}
+      {retired.length > 0 && (
+        <div className="mt-3 border-t border-[var(--gr-edge)] pt-2">
+          <p className="mb-1.5 font-label text-2xs text-[var(--text-faint)]">Retiradas</p>
+          {retired.map((a) => (
+            <div key={a.id} className="flex items-center justify-between gap-3 py-1 text-xs text-[var(--text-faint)]">
+              <span className="flex min-w-0 items-center gap-2">
+                <IconWallet size={13} className="shrink-0" style={{ color: a.color }} />
+                <span className="min-w-0 break-words">{a.name}</span>
+              </span>
+              <button
+                className="min-h-11 shrink-0 text-[var(--purple-main)] hover:underline lg:min-h-0"
+                aria-label={`Restaurar «${a.name}»`}
+                disabled={direct.pending}
+                onClick={() => direct.run(ledgerRequests.updateAccount(a, { archived: false }, "Restaurar"))}
+              >
+                Restaurar
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Totales por partida: carriles para lo que tiene cerco, filas para lo demás.
+ *
+ *  En una sola lista ordenada por monto, el ingreso del mes encabeza el bloque y se lee como el
+ *  mayor gasto. La separación es estructural y no de color, y las etiquetas solo aparecen cuando hay
+ *  más de un bloque (v1). */
+function CategoryTotals({ rows, categories }: { rows: CategoryTotal[]; categories: LedgerCategory[] }) {
+  const cats = byId(categories);
+  const named = rows.map((r) => {
+    const c = r.category_id === null ? NO_CATEGORY : cats.get(r.category_id);
+    return { ...r, budget: r.budget_minor ?? 0, name: c?.name ?? "Partida", color: c?.color ?? NO_CATEGORY.color };
+  });
+  const expense = named.filter((r) => r.kind === "expense");
+  // Ordenados por lo cerca que están de reventar, no por monto: el que va a pasarse primero es el
+  // que hay que ver primero (v1).
+  const withBudget = expense.filter((r) => r.budget > 0).sort((a, b) => b.total_minor / b.budget - a.total_minor / a.budget);
+  const blocks = [
+    { title: "Con asignación", rows: withBudget, rail: true },
+    { title: "Sin asignación", rows: expense.filter((r) => r.budget <= 0), rail: false },
+    { title: "Entró", rows: named.filter((r) => r.kind === "income"), rail: false },
+  ].filter((b) => b.rows.length > 0);
+
+  return (
+    <div className="space-y-3">
+      {blocks.map((b, i) => (
+        <div key={b.title} className={`${b.rail ? "space-y-3" : "space-y-2"} ${i > 0 ? "border-t border-[var(--gr-edge)] pt-3" : ""}`}>
+          {blocks.length > 1 && <div className="font-label text-2xs text-[var(--text-muted)]">{b.title}</div>}
+          {b.rows.map((r) => b.rail ? (
+            <BudgetRail key={r.category_id} name={r.name} color={r.color} spent={r.total_minor} budget={r.budget} />
+          ) : (
+            <div key={r.category_id ?? "none"} className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-body)]">
+                <span className="inline-block h-2 w-2 shrink-0 rounded-xs" style={{ background: r.color }} />
+                {r.name}
+              </span>
+              <span className="tabular text-[var(--text-primary)]">{formatMoney(r.total_minor)}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Relics({ goals, unsynced, canCreate, onNew, onContribute }: {
+  goals: SavingsGoal[];
+  unsynced: number;
+  canCreate: boolean;
+  onNew: () => void;
+  onContribute: (g: SavingsGoal) => void;
+}) {
+  const direct = useLedgerDirect();
+  // no hay «Restaurar» para una reliquia: se dice antes (fila 86)
+  const retire = async (g: SavingsGoal) => {
+    if (await confirm({
+      title: `Retirar «${g.name}»`,
+      message: "Deja de salir aquí y no se puede restaurar. Si tiene aportes o ya la obtuviste, se archiva: "
+        + "los traspasos se quedan en el libro y lo ganado no se pierde. Si no, se borra.",
+      confirmLabel: "Retirar",
+      danger: true,
+    })) await direct.run(ledgerRequests.retireGoal(g));
+  };
+  return (
+    /* Las reliquias bajan al pozo: son lo único del erario que se aspira a alcanzar. Y se llevan la
+       única cadena de la vista, que es orfebrería (v1). */
+    <Card rank="pozo">
+      <SectionBand sigil="hexagono" label="Reliquias" count={goals.length || undefined} fill="cadena" right={
+        <button className={CARD_BTN} disabled={!canCreate} onClick={onNew} title="Nueva meta de ahorro"><IconPlus size={12} /> Nueva</button>
+      }>
+        {goals.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]">
+            Ninguna meta de ahorro. Una reliquia es lo único del erario que se gana.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {goals.map((g) => <RelicRail key={g.id} goal={g} onContribute={onContribute} onRetire={retire} />)}
+          </div>
+        )}
+        <Unsynced n={unsynced} />
+      </SectionBand>
+    </Card>
+  );
+}
+
 /* -------------------------------------------------------------------- libro */
+
+/** Las filas que se ven de entrada en el teléfono: con todas, arcas y reliquias quedaban a diez pantallas. */
+const PHONE_ROWS = 15;
 
 const EMPTY_TEXT = {
   loading: "Cargando…",
@@ -268,6 +539,7 @@ function Ledger({ entries, ledger, status, filtered, filter, onFilter, search, o
   onEdit: (e: LedgerEntry) => void;
 }) {
   const desktop = useIsDesktop();
+  const [all, setAll] = useState(false);
   // con las archivadas: un asiento viejo conserva el nombre de su arca y de su partida
   const accounts = useMemo(() => byId(ledger?.accounts), [ledger]);
   const categories = useMemo(() => byId(ledger?.categories), [ledger]);
@@ -354,7 +626,14 @@ function Ledger({ entries, ledger, status, filtered, filter, onFilter, search, o
           <tbody>{entries.map((e) => <TableRow key={e.id} {...row(e)} />)}</tbody>
         </table>
       ) : (
-        <div>{entries.map((e) => <StackedRow key={e.id} {...row(e)} />)}</div>
+        <div>
+          {(all ? entries : entries.slice(0, PHONE_ROWS)).map((e) => <StackedRow key={e.id} {...row(e)} />)}
+          {!all && entries.length > PHONE_ROWS && (
+            <button className="btn mt-2 min-h-11 w-full justify-center" onClick={() => setAll(true)}>
+              Ver los {entries.length} asientos
+            </button>
+          )}
+        </div>
       )}
     </Card>
   );

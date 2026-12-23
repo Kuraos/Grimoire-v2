@@ -490,12 +490,6 @@ export interface SavingsGoal {
   saved_minor: number;
 }
 
-/** Forma de la v1, que todavía pinta `CategoryTrend`. Pasa a `LedgerOverview.trend` en la 5.8.6. */
-export interface LedgerStats {
-  currency: string;
-  series: { month: string; category_id: number; name: string; color: string; total_minor: number }[];
-}
-
 export interface LedgerMonthReview {
   id: string;
   month: string; // YYYY-MM

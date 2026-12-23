@@ -4,12 +4,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Erario from "./Erario";
+import { shiftMonth } from "../api/ledger";
 import { localDate } from "../api/habits";
-import { API_MUTATION, enqueue, queryClient } from "../api/queryClient";
+import { API_MUTATION, enqueue, onApiError, queryClient } from "../api/queryClient";
 import type { ApiRequest } from "../api/client";
 import type { Account, LedgerEntry, LedgerMonth, LedgerOverview, LedgerSummary } from "../types";
 
 vi.mock("@aparajita/capacitor-secure-storage", () => ({ SecureStorage: {} }));
+// los gráficos miden su contenedor: aquí no hay layout
+vi.mock("../components/charts/SpendDaily", () => ({ SpendDaily: () => null }));
+vi.mock("../components/charts/CategoryTrend", () => ({ CategoryTrend: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // fase-5-erario.md, 5.8.5. Montos inventados.
@@ -36,10 +40,12 @@ const summary = (extra: Partial<LedgerSummary> = {}): LedgerSummary => ({
 
 let root: Root;
 let host: HTMLDivElement;
-const show = async (entries: LedgerEntry[], sum = summary(), queue: ApiRequest[] = []) => {
+const show = async (
+  entries: LedgerEntry[], sum = summary(), queue: ApiRequest[] = [], overview = OVERVIEW, budgets: LedgerMonth["budgets"] = [],
+) => {
   queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
-  queryClient.setQueryData(["ledger"], OVERVIEW);
-  queryClient.setQueryData(["ledger", "month", MONTH], { month: MONTH, entries, summary: sum, budgets: [], review: null } satisfies LedgerMonth);
+  queryClient.setQueryData(["ledger"], overview);
+  queryClient.setQueryData(["ledger", "month", MONTH], { month: MONTH, entries, summary: sum, budgets, review: null } satisfies LedgerMonth);
   queue.forEach(enqueue);
   await act(async () => root.render(<QueryClientProvider client={queryClient}><Erario /></QueryClientProvider>));
 };
@@ -137,4 +143,72 @@ test("un mes sin lectura y sin conexión no se confunde con uno vacío", async (
   await click("Mes anterior");
   expect(host.textContent).toContain("Sin conexión");
   expect(host.textContent).not.toContain("quedó sin asentar");
+});
+
+const type = (label: string, value: string) => act(async () => {
+  const input = [...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelector("input")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
+test("aportar encola un traspaso con la reliquia", async () => {
+  await show([entry("a")]);
+  await click("Aportar a «Sable»");
+  await type("Cuánto", "2.000");
+  await act(async () => document.querySelector<HTMLButtonElement>("form [type=submit]")!.click());
+  expect(queued()).toMatchObject([{
+    method: "POST", path: "/ledger/entries",
+    body: { kind: "transfer", account_id: "banco", counter_account_id: "ahorro", goal_id: "sable", amount_minor: 2000, concept: "Aporte · Sable" },
+  }]);
+});
+
+test("con una sola arca, aportar explica que falta otra", async () => {
+  await show([entry("a")], summary(), [], { ...OVERVIEW, accounts: OVERVIEW.accounts.filter((a) => a.id === "ahorro") });
+  await click("Aportar a «Sable»");
+  expect(document.body.textContent).toContain("Crea una segunda arca");
+});
+
+test("un cerco heredado dice de qué mes viene", async () => {
+  await show([entry("a")], summary(), [], OVERVIEW, [{ category_id: "comida", amount_minor: 5000, source_month: "2020-08" }]);
+  await click("Asignar");
+  expect(document.body.textContent).toContain("viene de Agosto 2020");
+  expect(document.body.textContent).toContain("Asignado en total$5.000");
+});
+
+test("«Cerrar el mes» no aparece antes del último día", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${MONTH}-10T17:00:00Z`) });
+  try {
+    await show([entry("a")]);
+    expect(button("Cerrar el mes")).toBeUndefined();
+    // el mes anterior ya terminó
+    const last = shiftMonth(MONTH, -1);
+    queryClient.setQueryData(["ledger", "month", last], {
+      month: last, entries: [entry("b", { local_date: `${last}-03` })], summary: summary(), budgets: [], review: null,
+    } satisfies LedgerMonth);
+    await click("Mes anterior");
+    expect(button("Cerrar el mes")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("sin conexión, crear una partida avisa y no se encola", async () => {
+  const errors: string[] = [];
+  const off = onApiError((m) => errors.push(m));
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("sin red")));
+  await show([entry("a")]);
+  await click("Gestionar las partidas");
+  await type("Nueva partida", "Suscripciones");
+  await click("Añadir");
+  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  off();
+  expect(errors.some((e) => e.startsWith("Crear «Suscripciones»"))).toBe(true);
+  expect(queued()).toEqual([]);
+});
+
+test("en el teléfono el libro largo se recorta, y lo dice", async () => {
+  await show(Array.from({ length: 20 }, (_, i) => entry(`e${i}`, { concept: `Gasto ${i}` })));
+  expect(host.querySelectorAll('[aria-label^="Editar «Gasto"]')).toHaveLength(15);
+  await click("Ver los 20 asientos");
+  expect(host.querySelectorAll('[aria-label^="Editar «Gasto"]')).toHaveLength(20);
 });

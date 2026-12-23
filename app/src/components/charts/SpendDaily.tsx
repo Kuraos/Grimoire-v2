@@ -21,24 +21,22 @@ import { ChartEmpty, fixedHeight, MARGIN } from "./kit";
  * que ese día vive en su propia serie apilada: en cada columna sólo una de las
  * dos tiene valor.
  */
-export function SpendDaily({ data, currency, month }: {
+export function SpendDaily({ data, month }: {
   data: { date: string; expense_minor: number }[];
-  currency: string;
-  /** "2026-08". Sin él, el mes en curso. */
-  month?: string;
+  /** "2026-08" */
+  month: string;
 }) {
-  const dec = moneyDecimals(currency);
+  const dec = moneyDecimals("COP");
 
   const { rows, max } = useMemo(() => {
-    const key = month ?? new Date().toISOString().slice(0, 7);
-    const [y, m] = key.split("-").map(Number);
+    const [y, m] = month.split("-").map(Number);
     const days = new Date(y, m, 0).getDate();
     const map = new Map(data.map((d) => [d.date, d.expense_minor]));
     // Todos los días del mes, también los de cero: los huecos son parte del
     // dibujo. Con sólo los días con gasto, un mes de tres compras parecía
     // continuo y no se veía que fueron tres.
     const all = Array.from({ length: days }, (_, i) => {
-      const iso = `${key}-${String(i + 1).padStart(2, "0")}`;
+      const iso = `${month}-${String(i + 1).padStart(2, "0")}`;
       return { day: String(i + 1), minor: map.get(iso) ?? 0 };
     });
     const max = Math.max(0, ...all.map((r) => r.minor));
@@ -65,7 +63,7 @@ export function SpendDaily({ data, currency, month }: {
         rows={(p: Record<string, unknown>) => [{
           color: (p.pico as number) > 0 ? "var(--gr-oxblood)" : "var(--gr-amber)",
           label: `Día ${p.day}`,
-          value: formatMoney(p.minor as number, currency),
+          value: formatMoney(p.minor as number),
         }]}
       />
     </BarChart>

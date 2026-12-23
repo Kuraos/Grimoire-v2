@@ -1,20 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { v7 as uuidv7 } from 'uuid'
 import { fold } from '../fuzzy'
-import { parseMoney } from '../utils'
-import type { EntryKind, LedgerEntry, LedgerMonth, LedgerOverview, SavingsGoal } from '../types'
+import { MONTHS_ES, parseMoney } from '../utils'
+import type {
+  Account, EntryKind, LedgerCategory, LedgerEntry, LedgerMonth, LedgerMonthReview, LedgerOverview, SavingsGoal,
+} from '../types'
 import { get, type ApiRequest } from './client'
 import { localDate } from './habits'
-import { enqueue, useQueue, type QueueEntry } from './queryClient'
+import { DIRECT_MUTATION, enqueue, useQueue, type QueueEntry } from './queryClient'
 
 /*
- * Erario (docs/tasks/fase-5-erario.md, 5.8.5). Los asientos van por la cola (decisión 7). De ella se
+ * Erario (docs/tasks/fase-5-erario.md, 5.8.5 y 5.8.6). Los asientos y el cierre van por la cola; arcas,
+ * partidas, cercos y reliquias, no (decisión 7). De ella se
  * derivan el libro y el gasto diario; saldos, disponible y reliquias no se predicen: la vista dice
  * cuántos asientos les faltan.
  */
 
 const ENTRIES = '/ledger/entries'
+const REVIEWS = '/ledger/reviews'
 /** `ledger::MAX_AMOUNT` del dominio. */
 const MAX_AMOUNT = 10 ** 12
 
@@ -73,10 +77,54 @@ export function planEntry(
   }
 }
 
+/** Lo que se escribe al cerrar un mes. */
+export type CloseText = Pick<LedgerMonthReview, 'what_worked' | 'what_leaked' | 'next_change' | 'rating'>
+export type MonthClose = CloseText & { id: string }
+
+type AccountInput = Pick<Account, 'name' | 'kind' | 'opening_minor' | 'color'>
+type Named = { id: string; name: string }
+
+const retire = (kind: string) => (x: Named): ApiRequest => ({
+  method: 'DELETE', path: `/ledger/${kind}/${x.id}`, label: `Retirar «${x.name}»`,
+})
+
 export const ledgerRequests = {
+  // por la cola
   remove: (e: Pick<LedgerEntry, 'id' | 'concept'>): ApiRequest => ({
     method: 'DELETE', path: `${ENTRIES}/${e.id}`, label: `Borrar «${e.concept}»`,
   }),
+  close: (month: string, id: string, text: CloseText): ApiRequest => ({
+    method: 'PUT', path: `${REVIEWS}/${month}`, body: { id, ...text }, label: `Cierre de ${monthLabel(month)}`,
+  }),
+  // directas
+  createAccount: (a: AccountInput & { id: string }): ApiRequest => ({
+    method: 'POST', path: '/ledger/accounts', body: a, label: `Abrir «${a.name}»`,
+  }),
+  updateAccount: (a: Named, patch: Partial<AccountInput> | { archived: false }, verb = 'Editar'): ApiRequest => ({
+    method: 'PATCH', path: `/ledger/accounts/${a.id}`, body: patch, label: `${verb} «${a.name}»`,
+  }),
+  retireAccount: retire('accounts'),
+  createCategory: (c: Pick<LedgerCategory, 'id' | 'name' | 'kind' | 'color'>): ApiRequest => ({
+    method: 'POST', path: '/ledger/categories', body: c, label: `Crear «${c.name}»`,
+  }),
+  updateCategory: (c: Named, patch: { name: string } | { color: string } | { archived: false }, verb = 'Editar'): ApiRequest => ({
+    method: 'PATCH', path: `/ledger/categories/${c.id}`, body: patch, label: `${verb} «${c.name}»`,
+  }),
+  retireCategory: retire('categories'),
+  setBudgets: (month: string, items: { category_id: string; amount_minor: number }[]): ApiRequest => ({
+    method: 'PUT', path: `/ledger/budgets/${month}`, body: { items }, label: `Asignaciones de ${monthLabel(month)}`,
+  }),
+  createGoal: (g: Pick<SavingsGoal, 'id' | 'name' | 'target_minor' | 'account_id' | 'deadline'>): ApiRequest => ({
+    method: 'POST', path: '/ledger/goals', body: g, label: `Crear «${g.name}»`,
+  }),
+  retireGoal: retire('goals'),
+}
+
+/** Un cerco escrito: en blanco es 0, «sin cerco»; `null` si no vale. */
+export function parseBudget(text: string): number | null {
+  if (text.trim() === '') return 0
+  const minor = parseMoney(text)
+  return minor === null || minor < 0 || minor > MAX_AMOUNT ? null : minor
 }
 
 type Queued = Pick<QueueEntry, 'request' | 'status'>
@@ -132,6 +180,38 @@ export function unsyncedEntries(queue: Queued[]): number {
   return ids.size
 }
 
+/** El cierre del mes con la cola encima: uno sellado sin señal ya cuenta como cerrado. */
+export function applyCloseQueue(server: MonthClose | null, month: string, queue: Queued[]): MonthClose | null {
+  let review = server
+  for (const { request: r, status } of queue) {
+    if (r.path === `${REVIEWS}/${month}` && (status === 'pending' || status === 'success')) {
+      // el servidor conserva el id del primero
+      review = { ...(r.body as MonthClose), ...(review && { id: review.id }) }
+    }
+  }
+  return review
+}
+
+/** Como `ledger::month::can_close`: desde el último día del mes y con algún asiento (fila 84). */
+export function canClose(month: string, entries: number, today: string): boolean {
+  const [y, m] = month.split('-').map(Number)
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+  return entries > 0 && today >= last
+}
+
+/** La serie de `GET /ledger` por partida, con un total por mes. */
+export function trendRows(trend: LedgerOverview['trend'], categories: Pick<LedgerCategory, 'id' | 'name' | 'color'>[]) {
+  const months = [...new Set(trend.map((t) => t.month))].sort()
+  const series = [...categories, { id: null, ...NO_CATEGORY }]
+    .map((c) => ({
+      name: c.name,
+      color: c.color,
+      totals: months.map((m) => trend.find((t) => t.month === m && t.category_id === c.id)?.total_minor ?? 0),
+    }))
+    .filter((s) => s.totals.some((t) => t > 0))
+  return { months, series }
+}
+
 /** El gasto de cada día, del libro que se ve (fila 89). */
 export function dailySpend(entries: LedgerEntry[]): { date: string; expense_minor: number }[] {
   const days = new Map<string, number>()
@@ -151,6 +231,15 @@ export function filterEntries(entries: LedgerEntry[], filter: EntryFilter, searc
   return entries.filter((e) =>
     (filter === 'all' || (filter === 'unclassified' ? isUnclassified(e) : e.kind === filter)) &&
     fold(e.concept).includes(q))
+}
+
+/** Lo que no lleva partida, con el color de «otro». */
+export const NO_CATEGORY = { name: 'Sin partida', color: 'var(--gr-cat-otro)' }
+
+/** «Diciembre 2026» */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return `${MONTHS_ES[m - 1]} ${y}`
 }
 
 /** `AAAA-MM` más `delta` meses. */
@@ -174,10 +263,25 @@ export function useLedgerMonth(month: string) {
   })
   const queue = useQueue()
   const view = useMemo(() => applyLedgerQueue(query.data?.entries, month, queue), [query.data, month, queue])
-  return { query, data: query.data, ...view }
+  const review = useMemo(() => applyCloseQueue(query.data?.review ?? null, month, queue), [query.data, month, queue])
+  return { query, data: query.data, review, ...view }
+}
+
+/** Cuántos asientos usa cada partida. Recorre el libro entero: solo al abrir el catálogo. */
+export const useLedgerUsage = () =>
+  useQuery({
+    queryKey: ['ledger', 'usage'],
+    queryFn: () => get<{ category_id: string; entry_count: number }[]>('/ledger/categories/usage'),
+  })
+
+/** Lo que va fuera de la cola. `run` dice si salió bien: el error ya sale en un toast. */
+export function useLedgerDirect() {
+  const m = useMutation<unknown, Error, ApiRequest>({ mutationKey: DIRECT_MUTATION })
+  return { pending: m.isPending, run: (r: ApiRequest) => m.mutateAsync(r).then(() => true, () => false) }
 }
 
 export const ledgerActions = {
+  close: (month: string, id: string, text: CloseText) => enqueue(ledgerRequests.close(month, id, text)),
   save: (request: ApiRequest) => enqueue(request),
   remove: (e: Pick<LedgerEntry, 'id' | 'concept'>) => enqueue(ledgerRequests.remove(e)),
 }
