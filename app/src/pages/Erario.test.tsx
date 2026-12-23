@@ -151,6 +151,13 @@ const type = (label: string, value: string) => act(async () => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 });
 
+// `meter` vuelve presentacionales a sus hijos: TalkBack no leía los botones (visto en la tablet, 5.8.7)
+test("los botones de una reliquia no quedan dentro del medidor", async () => {
+  await show([entry("a")]);
+  expect(button("Aportar a «Sable»").closest("[role=meter]")).toBeNull();
+  expect(host.querySelector('[role=meter][aria-label^="Sable"]')).toBeTruthy();
+});
+
 test("aportar encola un traspaso con la reliquia", async () => {
   await show([entry("a")]);
   await click("Aportar a «Sable»");

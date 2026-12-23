@@ -55,12 +55,12 @@ export function StrengthGoalRail({ goal, exerciseName, unit, onDelete }: {
         : `Aún sin una serie posterior${plazo}`;
 
   return (
-    <div
-      className="flex items-start gap-3.5"
-      role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
-      aria-label={`${exerciseName}: objetivo ${objetivo}`}
-    >
-      <GoalRing pct={pct} done={done} />
+    <div className="flex items-start gap-3.5">
+      {/* El medidor es solo el anillo: `meter` oculta a sus hijos, y con ellos el botón. */}
+      <div className="shrink-0" role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
+           aria-label={`${exerciseName}: objetivo ${objetivo}`}>
+        <GoalRing pct={pct} done={done} />
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 lg:flex-nowrap">
           <span className="truncate text-sm text-[var(--text-primary)]">

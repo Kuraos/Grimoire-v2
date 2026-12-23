@@ -533,3 +533,23 @@ medirlas en la 5.8.4.
 - **5.8.6:** el color de una partida se guarda al cerrar el selector y no con cada tono; un nombre vacío
   o repetido vuelve al anterior; un cerco negativo es un error y no un cero, como en la v1.
 - **5.8.6:** la card «Partidas del mes» se llama «Partidas»: con sus dos botones, el título se partía.
+- **5.8.7** (2026-12-22). Migración `0014` en la D1 de producción, `wrangler deploy` (versión `adda2471`)
+  y APK de release en la tablet, instalada encima de la 5.7 con la sesión y los datos intactos.
+  **En la tablet, contra producción:** cinco asientos pagaron el +5 una sola vez; el aporte (un traspaso)
+  no contó como gasto y selló la reliquia (+50); un cerco de $100.000 con un gasto de $5.000 dejó
+  $95.000, $9.500 por día para 10 días; un asiento en modo avión subió solo al volver la red; borrar y
+  deshacer; «Asienta el día» se cobró (+15) y «Cinco días de cuentas» quedó en 1/5; un gasto con fecha
+  de noviembre permitió cerrar ese mes (+30). `xp_log` suma justo esos 100 XP.
+- **5.8.7:** `role="meter"` envolvía la fila entera de una reliquia, y ese rol oculta a sus hijos: los
+  botones «Aportar» y «Retirar» no salían en el árbol de accesibilidad de Android. El medidor es ahora
+  solo el anillo. `StrengthGoalRail` (Entrenamiento) tenía lo mismo y se corrigió igual.
+- **5.8.7, CPU en producción** (148 peticiones, ninguna fallida; mediana / máximo en ms, filas leídas):
+  `GET /ledger` 2 / 8, 14–28 filas; `GET /ledger/months/{month}` 3 / 12, 25–35; crear un asiento
+  8 / 22 (n = 5), 53–65; el aporte que sella, 4; el cierre, 5 y 70 filas (n = 1). El 22 fue el primer
+  asiento tras 27 s sin peticiones; no se comprobó si era un arranque en frío. Al abrir la app,
+  `GET /habits` llegó a 66 y `GET /pomodoro/today` a 24. Con años de datos se mide en la fase 4.
+- **5.8.7, datos de prueba que quedan en producción** (se van al vaciar la base antes de la fase 4): el
+  cierre de noviembre, 100 XP (subieron a nivel 4), los logros que desbloquearon, y archivadas la
+  reliquia «Prueba reliquia» y el arca «Prueba ahorro». Los asientos y el cerco se quitaron.
+- **5.8.7, pendiente:** el teléfono no estaba conectado y sigue en la 5.6. Le falta este APK y su prueba,
+  con el smoke de Entrenamiento, **antes de la fase 4**.

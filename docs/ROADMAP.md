@@ -55,7 +55,9 @@ punta (dominio, API, UI adaptada) antes de abrir el siguiente.
 ## Fase 5: el resto de módulos
 
 Orden, de los chicos a los grandes: ~~Logros~~ (5.1, 2026-11-16) → ~~Estadísticas~~ (5.2, 2026-11-16) → ~~Ajustes~~ (5.3, 2026-12-15) →
-~~Revisión semanal~~ (5.4, 2026-12-15) → ~~Misiones~~ (5.5, 2026-12-15) → ~~Calendario~~ (5.6, 2026-12-16) → ~~Entrenamiento~~ (5.7, 2026-12-22) → Erario.
+~~Revisión semanal~~ (5.4, 2026-12-15) → ~~Misiones~~ (5.5, 2026-12-15) → ~~Calendario~~ (5.6, 2026-12-16) → ~~Entrenamiento~~ (5.7, 2026-12-22) → ~~Erario~~ (5.8, 2026-12-22).
+
+**Fase 5 completa en la tablet.** Falta poner al día el teléfono (sigue en la 5.6). Lo siguiente es la fase 4.
 
 Sin orden decidido, después: check-ins, etiquetas, widgets en Kotlin, temporizador de Pomodoro a
 pantalla completa. Lo que no se porte antes del cambio se migra igual (ADR 0006): se migra todo,

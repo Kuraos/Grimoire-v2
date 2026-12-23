@@ -22,10 +22,12 @@ export function RelicRail({ goal, onContribute, onRetire }: {
   const left = goal.target_minor - goal.saved_minor;
 
   return (
-    <div className="flex items-start gap-3.5"
-         role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
-         aria-label={`${goal.name}: ${formatMoney(goal.saved_minor)} de ${formatMoney(goal.target_minor)}`}>
-      <RelicRing pct={pct} done={done} />
+    <div className="flex items-start gap-3.5">
+      {/* El medidor es solo el anillo: `meter` oculta a sus hijos, y con ellos los botones. */}
+      <div className="shrink-0" role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
+           aria-label={`${goal.name}: ${formatMoney(goal.saved_minor)} de ${formatMoney(goal.target_minor)}`}>
+        <RelicRing pct={pct} done={done} />
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="min-w-0 break-words text-sm text-[var(--text-primary)]">{goal.name}</span>
