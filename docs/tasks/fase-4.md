@@ -171,3 +171,14 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
   ni de página. No van al repo: tienen datos reales. **Falta el visto bueno de Johan.**
 - **4.2:** `wrangler d1 export --local` no admite `--persist-to`. La D1 local se copia con la API de backup de
   SQLite; el script acepta el `.sql` de un export remoto o un archivo SQLite.
+- **4.2:** visto bueno de Johan (2026-12-23). **Terminada.**
+- **4.3** (2026-12-23). El teléfono (Infinix X6831) ya tenía el release de la 5.8.7, instalado el 2026-12-22 a las
+  22:05: el SHA-256 del APK instalado es el del compilado en el repo. Abre con la sesión puesta, y
+  Entrenamiento y Erario cargan contra producción. **No se probó escribir** (registrar una sesión, un
+  asiento, la cola sin conexión).
+- **4.3, defecto visual:** en el teléfono, el título «ENTRENAMIENTO» se sale de su tarjeta. Sin arreglar;
+  necesita un APK nuevo.
+- **4.4, paso 1, adelanto** (2026-12-23). Lo que hay en producción, en solo lectura: 6 tareas, 1 proyecto, 1
+  entrada de diario, 4 eventos, 9 sesiones de 1 minuto, 21 hábitos `Bench` o de prueba, 1 revisión y 1
+  reliquia, todos con nombre o contenido de prueba. La única duda es una medida de peso del 2026-12-22.
+  Falta que Johan confirme que nada se conserva.
