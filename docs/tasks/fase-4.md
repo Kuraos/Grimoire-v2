@@ -176,8 +176,12 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
   22:05: el SHA-256 del APK instalado es el del compilado en el repo. Abre con la sesión puesta, y
   Entrenamiento y Erario cargan contra producción. **No se probó escribir** (registrar una sesión, un
   asiento, la cola sin conexión).
-- **4.3, defecto visual:** en el teléfono, el título «ENTRENAMIENTO» se sale de su tarjeta. Sin arreglar;
-  necesita un APK nuevo.
+- **4.3, defecto visual:** en el teléfono, el título «ENTRENAMIENTO» se salía de su tarjeta (26px) y
+  «ESTADÍSTICAS» también (13px). La pantalla mide 360px, no los 393 de las capturas. Corregido en
+  `theme.css` y medido en el navegador a 360, 392, 393 y 1280px. APK de release instalado en el teléfono el
+  2026-12-23; **falta mirarlo en su pantalla y la tablet sigue con el APK de la 5.8.7.**
+- **4.3, `npm test` terminaba en error** desde los tests de Erario, con los 309 en verde: `happy-dom` deja
+  suelta la promesa `finished` al cancelar una animación. Corregido en `Erario.test.tsx`.
 - **4.4, paso 1, adelanto** (2026-12-23). Lo que hay en producción, en solo lectura: 6 tareas, 1 proyecto, 1
   entrada de diario, 4 eventos, 9 sesiones de 1 minuto, 21 hábitos `Bench` o de prueba, 1 revisión y 1
   reliquia, todos con nombre o contenido de prueba. La única duda es una medida de peso del 2026-12-22.

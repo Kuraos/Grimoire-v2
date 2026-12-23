@@ -151,6 +151,8 @@ palabra larga no cabe en la cabecera de 393px («ESTADÍSTICAS» mide 343px y ha
 desviación permitida de la escala, junto a la de los inputs. Decidido por Johan el 2026-11-16.
 Si el título tiene una palabra de 13 letras o más, en teléfono baja a 28px («ENTRENAMIENTO» mide
 337px a 34px y 278px a 28px); `PageHeader` lo decide solo. Decidido por Johan el 2026-12-22.
+Por debajo de 393px baja un peldaño más, a 28px y 24px: el teléfono de Johan mide 360px y la cabecera
+deja 252px (2026-12-23, `fase-4.md`, 4.3). Las capturas de teléfono se miran también a 360px.
 
 La cifra (34px) no es un peldaño suelto: es el rol `.gr-figure`, que además fija
 `tabular-nums`. La cifra del temporizador en la esfera mide 44px, como la rúbrica.

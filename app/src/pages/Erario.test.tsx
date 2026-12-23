@@ -15,6 +15,12 @@ vi.mock("@aparajita/capacitor-secure-storage", () => ({ SecureStorage: {} }));
 vi.mock("../components/charts/SpendDaily", () => ({ SpendDaily: () => null }));
 vi.mock("../components/charts/CategoryTrend", () => ({ CategoryTrend: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// Al cancelar, el navegador da por atendida la promesa `finished`; happy-dom la deja suelta y Vitest falla.
+const cancel = Animation.prototype.cancel;
+Animation.prototype.cancel = function () {
+  this.finished.catch(() => {});
+  cancel.call(this);
+};
 
 // fase-5-erario.md, 5.8.5. Montos inventados.
 const TODAY = localDate(new Date());

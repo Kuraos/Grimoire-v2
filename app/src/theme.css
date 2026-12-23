@@ -156,6 +156,16 @@
 .gr-title-module--larga {
   font-size: 28px;
 }
+/* En 360px (el teléfono de Johan) la cabecera deja 252px: «ESTADÍSTICAS» mide 218px a 28px y
+   «ENTRENAMIENTO», 238px a 24px. */
+@media (max-width: 392px) {
+  .gr-title-module {
+    font-size: 28px;
+  }
+  .gr-title-module--larga {
+    font-size: 24px;
+  }
+}
 @media (min-width: 1024px) {
   .gr-title-module {
     font-size: 44px;
