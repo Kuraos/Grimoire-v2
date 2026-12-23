@@ -25,7 +25,7 @@ export function RelicRail({ goal, currency, onContribute }: {
     <div className="flex items-start gap-3.5"
          role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}
          aria-label={`${goal.name}: ${formatMoney(goal.saved_minor, currency)} de ${formatMoney(goal.target_minor, currency)}`}>
-      <RelicRing pct={pct} done={done} color={goal.color} />
+      <RelicRing pct={pct} done={done} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-sm text-[var(--text-primary)]">{goal.name}</span>
@@ -69,7 +69,7 @@ export function RelicRail({ goal, currency, onContribute }: {
  * Mientras va en camino el arco es arcano —estado del sistema, no recompensa—.
  * Un saldo alto no es oro; una reliquia alcanzada sí.
  */
-function RelicRing({ pct, done, color }: { pct: number; done: boolean; color: string }) {
+function RelicRing({ pct, done }: { pct: number; done: boolean }) {
   const R = 20;
   const C = 2 * Math.PI * R;
   return (
@@ -83,13 +83,11 @@ function RelicRing({ pct, done, color }: { pct: number; done: boolean; color: st
         strokeDasharray={`${(pct / 100) * C} ${C}`}
         transform="rotate(-90 26 26)"
       />
-      {/* El punto de color de la meta vive dentro del anillo: identifica sin
-          competir con el arco, que es lo que hay que leer. */}
       {done ? (
         <IconCheck size={16} x={18} y={18} className="text-[var(--gr-gilded-bright)]" />
       ) : (
         <text x="26" y="30" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="11"
-              fontWeight="600" fill={color}>
+              fontWeight="600" fill="var(--gr-arcane)">
           {Math.round(pct)}
         </text>
       )}

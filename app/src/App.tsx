@@ -8,7 +8,6 @@ import { TopBar } from "./components/layout/TopBar";
 import { CommandPalette } from "./components/layout/CommandPalette";
 import { PomodoroIsland } from "./components/layout/PomodoroIsland";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
-import { PageHeader } from "./components/layout/PageHeader";
 import { useIsDesktop } from "./hooks/useMediaQuery";
 import { motionTokens } from "./theme-tokens";
 import Habits from "./pages/Habits";
@@ -20,6 +19,7 @@ import Stats from "./pages/Stats";
 import WeeklyReview from "./pages/WeeklyReview";
 import Calendar from "./pages/Calendar";
 import Training from "./pages/Training";
+import Erario from "./pages/Erario";
 import { SettingsModal } from "./components/layout/SettingsModal";
 import { userActions } from "./api/user";
 import Home from "./pages/Home";
@@ -39,17 +39,6 @@ function viewEnter() {
     show: { opacity: 1, transition: { duration: t.state, staggerChildren: 0.04 } },
   };
 }
-
-/** Vista que todavía no se porta: deja la ruta navegable. */
-function Pendiente({ titulo }: { titulo: string }) {
-  return (
-    <PageHeader title={titulo} context="se porta en una fase siguiente" />
-  );
-}
-
-const PENDIENTES: [string, string][] = [
-  ["/erario", "Erario"],
-];
 
 /** La isla muestra el tiempo: lee el reloj aquí dentro, para que el segundo redibuje la isla y no
  *  `App` con todas sus rutas. */
@@ -110,9 +99,6 @@ export default function App() {
           <ErrorBoundary key={location.pathname} scope={location.pathname}>
             <motion.div key={location.pathname} initial="hidden" animate="show" variants={viewEnter()}>
               <Routes>
-                {PENDIENTES.map(([path, titulo]) => (
-                  <Route key={path} path={path} element={<Pendiente titulo={titulo} />} />
-                ))}
                 <Route path="/" element={<Home />} />
                 <Route path="/habitos" element={<Habits />} />
                 <Route path="/tareas" element={<Tasks />} />
@@ -120,6 +106,7 @@ export default function App() {
                 <Route path="/diario" element={<Diary />} />
                 <Route path="/calendario" element={<Calendar />} />
                 <Route path="/entrenamiento" element={<Training />} />
+                <Route path="/erario" element={<Erario />} />
                 <Route path="/logros" element={<Achievements />} />
                 <Route path="/estadisticas" element={<Stats />} />
                 <Route path="/revision" element={<WeeklyReview />} />

@@ -9,10 +9,11 @@ import {
   IconHeart, IconHeartBroken, IconAlertTriangle, IconArrowBackUp, IconLayoutDashboard, IconRepeat,
   IconListCheck, IconClock, IconCalendar, IconChartBar, IconPlayerPause, IconPlayerPlay,
   IconSettings, IconCopy, IconDownload, IconDatabase, IconBarbell, IconCoins, IconLink,
+  IconFeather, IconReceipt, IconScale, IconTags, IconDiamond, IconShieldBolt, IconCalendarHeart,
   type Icon,
 } from "@tabler/icons-react";
 
-const REGISTRY: Record<string, Icon> = {
+export const REGISTRY: Record<string, Icon> = {
   star: IconStar, trophy: IconTrophy, stars: IconStars, droplet: IconDroplet,
   flame: IconFlame, torch: IconFlame, "calendar-stats": IconCalendarStats,
   sword: IconSword, swords: IconSwords, "stairs-up": IconStairsUp, eye: IconEye,
@@ -28,6 +29,8 @@ const REGISTRY: Record<string, Icon> = {
   "player-pause": IconPlayerPause, "player-play": IconPlayerPlay, settings: IconSettings,
   copy: IconCopy, download: IconDownload, database: IconDatabase,
   barbell: IconBarbell, coins: IconCoins, link: IconLink,
+  feather: IconFeather, receipt: IconReceipt, scale: IconScale, tags: IconTags,
+  diamond: IconDiamond, "shield-bolt": IconShieldBolt, "calendar-heart": IconCalendarHeart,
 };
 
 /** Render a Tabler icon by its DB-stored kebab-case name (e.g. "flame" → IconFlame). */

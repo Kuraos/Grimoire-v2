@@ -514,3 +514,12 @@ medirlas en la 5.8.4.
   sin medir (5.8.7).
 - **5.8.4:** `trend` trae solo el id de la partida; el nombre y el color salen de `categories`. Las
   respuestas incluyen lo archivado y la vista lo separa, así que no hay `include_archived`.
+- **5.8.5:** dos líneas no bastaban para el aviso del `.ics`: con tres cifras se cortaba en la segunda. La
+  tarjeta pasa de 288 a 320 px y el texto, a «N eventos · N creados · N actualizados».
+- **5.8.5:** en la v1 el total pisa el anillo desde el millón de pesos; aquí la letra se ajusta al hueco.
+- **5.8.5:** en el teléfono, las acciones van en la segunda línea de la fila: al lado del monto dejaban
+  unos 90 px al concepto.
+- **5.8.5:** el lote sincronizado tarde cuenta los asientos que pagaron («1 asiento»), no como marcas.
+- **5.8.5:** el servidor no guarda color de reliquia (fila 92): el porcentaje del anillo de `RelicRail`
+  va en arcano. `CategoryTrend` sigue con la forma de la v1 (`LedgerStats`) hasta la 5.8.6, que
+  también trae las peticiones directas, la de cerrar el mes y la query `['ledger','usage']`.

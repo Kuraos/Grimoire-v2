@@ -99,7 +99,8 @@ export function UndoCountdown({ ms = 5000, onUndo, onCommit }: { ms?: number; on
       onPointerEnter={(e) => { if (e.pointerType === "mouse") hovered.current = true; }}
       onPointerLeave={() => { hovered.current = false; }}
       aria-label={`Borrado. Deshacer, quedan ${seconds} segundos`}
-      className="relative inline-flex h-6 items-center gap-1 rounded-full px-2.5 font-label text-2xs uppercase tracking-[0.08em] text-[var(--gr-ink)] hover:text-[var(--gr-ink-bright)]"
+      /* el `before` agranda el área táctil a 44 px sin cambiar el dibujo */
+      className="relative inline-flex h-6 items-center gap-1 rounded-full px-2.5 font-label text-2xs uppercase tracking-[0.08em] text-[var(--gr-ink)] before:absolute before:-inset-2.5 before:content-[''] hover:text-[var(--gr-ink-bright)]"
     >
       <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
         <path ref={path} fill="none" stroke="var(--gr-arcane)" strokeWidth={STROKE} strokeLinecap="round" />

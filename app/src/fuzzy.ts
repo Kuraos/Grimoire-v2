@@ -7,7 +7,7 @@
  * favorece las rachas seguidas, los comienzos de palabra y lo que casa pronto.
  * `null` si la consulta no es una subsecuencia del texto.
  */
-const fold = (s: string) =>
+export const fold = (s: string) =>
   Array.from(s, (c) => c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase() || c).join("");
 
 const isWordStart = (t: string, i: number) => i === 0 || /[\s\-·/(]/.test(t[i - 1]);

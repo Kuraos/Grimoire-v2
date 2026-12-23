@@ -14,7 +14,8 @@ import { TablerIcon } from "../TablerIcon";
  * Arrastrar uno a la derecha lo descarta.
  */
 const LIFETIME = 4000;
-const H = 58;
+/** El rótulo y dos líneas de cuerpo: con una sola, el resultado del `.ics` se cortaba (5.8.5). */
+const H = 64;
 const GAP = 8;
 const PEEK = 9;
 const BEHIND = 2;
@@ -26,7 +27,7 @@ export function ToastAchievement({ toasts, dismissToast }: { toasts: Toast[]; di
   const height = list.length === 0 ? 0 : expanded ? list.length * (H + GAP) - GAP : H + Math.min(list.length - 1, BEHIND) * PEEK;
 
   return (
-    <div className="pointer-events-none fixed right-4 top-[calc(1rem+env(safe-area-inset-top))] z-[100] w-72">
+    <div className="pointer-events-none fixed right-4 top-[calc(1rem+env(safe-area-inset-top))] z-[100] w-80">
       <motion.div
         className="pointer-events-auto relative"
         animate={{ height }}
@@ -92,7 +93,7 @@ function ToastCard({ toast: t, depth, expanded, paused, onDismiss }: {
       </div>
       <div className="min-w-0 flex-1">
         <div className="font-label text-xs text-[var(--text-muted)]">{t.title}</div>
-        <div className="truncate text-sm text-[var(--text-primary)]">{t.body}</div>
+        <div className="line-clamp-2 text-sm leading-tight text-[var(--text-primary)]">{t.body}</div>
       </div>
       <button onClick={onDismiss} className="text-[var(--text-faint)] hover:text-[var(--text-body)]" aria-label="Descartar">
         <IconX size={14} />

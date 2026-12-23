@@ -396,79 +396,67 @@ export interface Stats {
   hours_by_project: { project: string; color: string; hours: number }[];
 }
 
-/* ---- Erario. Todo importe es un entero en unidades menores; ver utils.ts. ---- */
+/* ---- Erario (fase-5-erario.md). Todo importe es un entero en pesos, siempre COP; ver utils.ts. ---- */
+
+export type EntryKind = "expense" | "income" | "transfer";
+export type Flow = "expense" | "income";
 
 export interface Account {
-  id: number;
+  id: string;
   name: string;
   kind: string; // cash|bank|savings|debt
-  currency: string;
   opening_minor: number;
   color: string;
   archived: boolean;
   created_at: string;
-  /** calculado en el backend a partir de los asientos; nunca persistido */
+  /** calculado en el servidor a partir de los asientos; nunca guardado */
   balance_minor: number;
 }
 
 export interface LedgerCategory {
-  id: number;
+  id: string;
   name: string;
-  kind: string; // expense|income
+  kind: Flow;
   color: string;
-  icon: string;
   archived: boolean;
-  entry_count: number;
-  // El cerco NO vive aquí: es de un mes. Ver BudgetMonth.
+  created_at: string;
+  // El cerco NO vive aquí: es de un mes. Ver LedgerBudget.
 }
 
-export interface BudgetLine {
-  category_id: number;
-  name: string;
-  color: string;
+/** Cerco vigente de una partida. `source_month` distinto del consultado = viene arrastrado. */
+export interface LedgerBudget {
+  category_id: string;
   amount_minor: number;
-  /** mes de la fila que lo fija. Distinto del consultado = viene arrastrado. */
-  source_month: string | null;
-}
-
-export interface BudgetMonth {
-  month: string;
-  currency: string;
-  total_minor: number;
-  lines: BudgetLine[];
+  source_month: string;
 }
 
 export interface LedgerEntry {
-  id: number;
-  account_id: number;
+  id: string;
+  kind: EntryKind;
+  account_id: string;
+  counter_account_id: string | null;
   /** null = sin clasificar, que es un estado válido y visible */
-  category_id: number | null;
-  kind: string; // expense|income|transfer
+  category_id: string | null;
+  /** aporte a una reliquia; solo en un traspaso */
+  goal_id: string | null;
   /** siempre positivo: el signo lo pone `kind` */
   amount_minor: number;
-  occurred_on: string; // YYYY-MM-DD
+  /** el día del gasto, YYYY-MM-DD */
+  local_date: string;
   concept: string;
-  note: string | null;
-  tags: string | null;
-  counter_account_id: number | null;
-  /** aporte a una reliquia; sólo tiene sentido en un traspaso */
-  goal_id: number | null;
   created_at: string;
 }
 
 export interface CategoryTotal {
-  category_id: number | null;
-  name: string;
-  color: string;
-  kind: string;
+  /** null = sin partida; gastos e ingresos van en filas aparte */
+  category_id: string | null;
+  kind: Flow;
   total_minor: number;
   /** el cerco vigente del mes; null = partida sin asignación */
   budget_minor: number | null;
 }
 
 export interface LedgerSummary {
-  month: string; // YYYY-MM
-  currency: string;
   income_minor: number;
   expense_minor: number;
   /** ingresos − gastos; los traspasos no cuentan */
@@ -489,47 +477,56 @@ export interface LedgerSummary {
 }
 
 export interface SavingsGoal {
-  id: number;
+  id: string;
   name: string;
   target_minor: number;
-  account_id: number;
+  account_id: string;
   deadline: string | null;
   /** sellado al alcanzarla; nunca se reabre */
   achieved_at: string | null;
-  color: string;
-  icon: string;
   archived: boolean;
   created_at: string;
-  /** deducido de los traspasos marcados; nunca persistido */
+  /** deducido de los traspasos marcados; nunca guardado */
   saved_minor: number;
 }
 
+/** Forma de la v1, que todavía pinta `CategoryTrend`. Pasa a `LedgerOverview.trend` en la 5.8.6. */
 export interface LedgerStats {
   currency: string;
-  daily: { date: string; expense_minor: number }[];
-  monthly: { month: string; expense_minor: number; income_minor: number }[];
   series: { month: string; category_id: number; name: string; color: string; total_minor: number }[];
 }
 
 export interface LedgerMonthReview {
-  id: number;
-  month_key: string; // YYYY-MM
+  id: string;
+  month: string; // YYYY-MM
   what_worked: string | null;
   what_leaked: string | null;
   next_change: string | null;
   rating: number | null;
-  /** cifras congeladas al cerrar: los cercos son globales y cambiarlos después
-   *  reescribiría lo que decía esta revisión */
+  /** cifras congeladas en el primer cierre: solo deciden un logro */
   budget_total_minor: number;
   spent_minor: number;
   unclassified_count: number;
   created_at: string;
+  updated_at: string;
 }
 
-/** El alta devuelve la fila y, si tocaba, el XP del día. */
-export interface LedgerEntryCreated {
-  entry: LedgerEntry;
-  xp: XPEventResponse | null;
+/** `GET /ledger`: lo que no depende del mes, con lo archivado. */
+export interface LedgerOverview {
+  accounts: Account[];
+  categories: LedgerCategory[];
+  goals: SavingsGoal[];
+  /** gasto de los últimos 6 meses por partida; null = sin partida */
+  trend: { month: string; category_id: string | null; total_minor: number }[];
+}
+
+/** `GET /ledger/months/{month}` */
+export interface LedgerMonth {
+  month: string;
+  entries: LedgerEntry[];
+  summary: LedgerSummary;
+  budgets: LedgerBudget[];
+  review: LedgerMonthReview | null;
 }
 
 export interface WeekSummary {

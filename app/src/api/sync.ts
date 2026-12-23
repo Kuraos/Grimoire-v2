@@ -87,6 +87,10 @@ export function persistedQuery(key: readonly unknown[], now: number): boolean {
   }
   // solo `GET /training`: ni las páginas de la bitácora ni las curvas (Johan, 2026-12-22)
   if (key[0] === 'training') return key.length === 1
+  // del erario, lo general y el mes en curso: lo justo para anotar sin señal (fase-5-erario.md, decisión 9)
+  if (key[0] === 'ledger') {
+    return key.length === 1 || (key[1] === 'month' && key[2] === bogotaDate(now).slice(0, 7))
+  }
   return PERSISTED_QUERIES.some((k) => key.join('/').startsWith(k))
 }
 

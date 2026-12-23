@@ -63,7 +63,7 @@ export function summarizeResults(results: SyncResult[]) {
     achievements: xp.flatMap((r): UnlockedAchievement[] => r.data.achievements_unlocked),
     syncedXp: late.reduce((s, r) => s + r.data.xp_earned, 0),
     // deshacer resta: marcar y deshacer sin conexión no es una marca sincronizada
-    syncedMarks: late.filter((r) => !isTask(r) && !isSession(r) && !isEntry(r) && !isReview(r) && !isQuest(r)).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
+    syncedMarks: late.filter((r) => !isTask(r) && !isSession(r) && !isEntry(r) && !isReview(r) && !isQuest(r) && !isLedger(r)).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
     syncedTasks: late.filter(isTask).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
     // una incompleta da 0 XP: no cuenta como sesión sincronizada
     syncedSessions: late.filter(isSession).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
@@ -73,6 +73,8 @@ export function summarizeResults(results: SyncResult[]) {
     syncedReviews: late.filter(isReview).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
     // el reintento de un reclamo ya pagado da 0: no cuenta
     syncedQuests: late.filter(isQuest).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
+    // solo el primero del día paga (o el que sella una reliquia): los demás no cuentan
+    syncedLedger: late.filter(isLedger).reduce((s, r) => s + Math.sign(r.data.xp_earned), 0),
   }
 }
 
@@ -80,19 +82,22 @@ const isTask = (r: SyncResult) => r.request.path.startsWith('/tasks')
 // pomodoro y entrenamiento: las dos cuentan como «sesión»; una que no paga (día ya pagado) no cuenta
 const isSession = (r: SyncResult) => r.request.path.startsWith('/pomodoro') || r.request.path.startsWith('/training/sessions')
 const isEntry = (r: SyncResult) => r.request.path.startsWith('/diary/')
-const isReview = (r: SyncResult) => r.request.path.startsWith('/reviews/')
+// la semanal y el cierre del mes
+const isReview = (r: SyncResult) => r.request.path.startsWith('/reviews/') || r.request.path.startsWith('/ledger/reviews/')
+const isLedger = (r: SyncResult) => r.request.path.startsWith('/ledger/entries')
 const isQuest = (r: SyncResult) => r.request.path.startsWith('/quests/')
 
 type Synced = Pick<ReturnType<typeof summarizeResults>, 'syncedMarks' | 'syncedTasks' | 'syncedXp'> &
-  { syncedSessions?: number; syncedEntries?: number; syncedReviews?: number; syncedQuests?: number }
+  { syncedSessions?: number; syncedEntries?: number; syncedReviews?: number; syncedQuests?: number; syncedLedger?: number }
 
 /** «2 marcas · 1 tarea · 1 sesión · 1 entrada · 1 misión · +75 XP», o `null` si el lote no dejó nada que contar. */
-export function syncedSummary({ syncedMarks, syncedTasks, syncedSessions = 0, syncedEntries = 0, syncedReviews = 0, syncedQuests = 0, syncedXp }: Synced): string | null {
+export function syncedSummary({ syncedMarks, syncedTasks, syncedSessions = 0, syncedEntries = 0, syncedReviews = 0, syncedQuests = 0, syncedLedger = 0, syncedXp }: Synced): string | null {
   const parts = [
     syncedMarks > 0 && `${syncedMarks} ${syncedMarks === 1 ? 'marca' : 'marcas'}`,
     syncedTasks > 0 && `${syncedTasks} ${syncedTasks === 1 ? 'tarea' : 'tareas'}`,
     syncedSessions > 0 && `${syncedSessions} ${syncedSessions === 1 ? 'sesión' : 'sesiones'}`,
     syncedEntries > 0 && `${syncedEntries} ${syncedEntries === 1 ? 'entrada' : 'entradas'}`,
+    syncedLedger > 0 && `${syncedLedger} ${syncedLedger === 1 ? 'asiento' : 'asientos'}`,
     syncedReviews > 0 && `${syncedReviews} ${syncedReviews === 1 ? 'reseña' : 'reseñas'}`,
     syncedQuests > 0 && `${syncedQuests} ${syncedQuests === 1 ? 'misión' : 'misiones'}`,
   ].filter(Boolean)
@@ -107,7 +112,7 @@ export function eventToast(e: UserEvent): Omit<Toast, 'id'> {
   const status = e.provisional ? 'Provisional · ' : ''
   const [first, ...rest] = e.habits
   const habits = rest.length ? `${first} y ${rest.length} más` : (first ?? 'hábito')
-  // el título va en una sola línea: el toast mide 58 px de alto
+  // el título va en una sola línea; el cuerpo, en dos como mucho
   const broken = { title: `Racha rota · ${dayLabel(e.day)}`, icon: 'heart-broken', variant: 'error' as const }
   switch (e.kind) {
     case 'life_regained':

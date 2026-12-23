@@ -71,7 +71,7 @@ export default function Calendar() {
       if (res.updated) parts.push(`${res.updated} actualizados`);
       pushToast({
         title: "Calendario importado",
-        body: `${res.events_in_file} eventos del archivo · ${parts.join(" · ") || "sin cambios"}`,
+        body: `${res.events_in_file} eventos · ${parts.join(" · ") || "sin cambios"}`,
         icon: "calendar",
       });
       res.warnings.slice(0, 2).forEach((w) =>
