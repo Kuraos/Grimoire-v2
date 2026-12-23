@@ -21,11 +21,12 @@ La fase 3 puede ir en paralelo con la 2, pero **la 4 no empieza sin la 3**. Desd
 5 va antes que la 4 (decisión de Johan): cada módulo crea sus tablas, así que la migración tiene
 destino para todos los datos de la v1.
 
-Pasos del día de la migración (fase 4):
+Pasos del día de la migración (fase 4; el plan completo está en `docs/tasks/fase-4.md`):
 
 - **Colas vacías en el teléfono, la tablet y el PC** antes de tocar la base: una escritura de
   antes de vaciarla no puede llegar a la base nueva.
-- **Vaciar la base y rotar los tres tokens** (`GRIMOIRE_TOKEN_PHONE`, `_TABLET` y `_PC`) con
+- **Migrar a una D1 nueva**, no vaciar la actual (2026-12-23, `docs/tasks/fase-4.md`, decisión 6), **y
+  rotar los tres tokens** (`GRIMOIRE_TOKEN_PHONE`, `_TABLET` y `_PC`) con
   `wrangler secret put`, y escribir cada uno en su dispositivo.
 - **Borrar `GRIMOIRE_TOKEN`** (`wrangler secret delete GRIMOIRE_TOKEN`): el token único de antes de
   la 2.5.2, que el worker acepta mientras exista.

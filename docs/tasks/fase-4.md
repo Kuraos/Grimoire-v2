@@ -1,0 +1,146 @@
+# Fase 4 — Cambio: migración de la v1
+
+**Estado: plan aprobado por Johan (2026-12-23).**
+
+Depende de: la fase 3 (cumplida) y la fase 5 en los dos dispositivos. **Falta el teléfono**, que sigue
+en la 5.6.
+
+Objetivo: los datos reales de la v1 en producción, verificados contra la v1, y la v1 en solo lectura.
+Las reglas de conversión están en el ADR 0006; aquí va lo que salió de contar los datos reales y el
+orden de trabajo.
+
+Cada tarea termina con la verificación de `AGENTS.md`, un commit (`fase-4: <tarea>`) y una línea en
+«Hallazgos». Nada remoto sin el permiso de Johan en el punto marcado con ⛔. **Ni los datos reales ni
+el SQL generado entran al repo**, y los scripts imprimen conteos, nunca textos ni montos.
+
+---
+
+## Lo que hay en la v1 (copia del 2026-12-23)
+
+`integrity_check` = `ok`. Último registro: 2026-11-14.
+
+| Tabla | Filas | Destino |
+|---|---|---|
+| `users` | 1 (XP 2015 = suma de `xp_log`; nivel 4, el mismo que calcula la v2; 0 vidas) | La fila de usuario de la v2 |
+| `habits` / `habit_logs` / `habit_categories` | 21 / 70 / 7 | Iguales |
+| `projects` / `tasks` / `checklist_items` | 10 / 95 / 320 | Iguales, más 3 proyectos recreados (decisión 5) |
+| `pomodoro_sessions` | 23, todas con `finished_at` | Igual |
+| `diary_entries` | 10, 4 vacías | 6 (decisión 4) |
+| `daily_checkins` | 6, sin notas | Tabla nueva (decisión 2) |
+| `quests` | 62, ninguna reclamada | Nada; 3 reclamos salen de un respaldo (decisión 3) |
+| `achievements` | 34, 4 desbloqueados | `unlocked_at` de esos 4 |
+| `accounts` / `ledger_categories` / `category_budgets` / `savings_goals` / `ledger_entries` | 1 / 8 / 7 / 1 / 7 | `ledger_*` |
+| `exercises` | 47, todos del catálogo | `exercises`, con el v5 del nombre |
+| `body_metrics` | 1 | Igual |
+| `muscle_groups`, `routine_templates`, `routine_template_items` | 6 / 4 / 22 | Nada: son constantes del dominio (fila 74) |
+| `xp_log` | 134 | Igual |
+| `calendar_events`, `training_sessions`, `training_sets`, `strength_goals`, `weekly_reviews`, `ledger_month_reviews` | 0 | Nada |
+
+Los conteos que el ADR 0006 pedía antes de escribir (Erario, niveles, sesiones sin fin) dan todos 0.
+Sin destino y se dejan: `users.obsidian_vault_path`, `users.weight_unit` (`kg`) y los íconos.
+
+## Decisiones
+
+Aprobadas por Johan el 2026-12-23.
+
+1. **Las fechas sin microsegundos están en UTC; las demás, en hora de Bogotá.** El ADR 0006 suponía
+   que todas eran de Bogotá. Las que escribió la app llevan microsegundos y hora local; las que puso
+   `CURRENT_TIMESTAMP` no los llevan y son UTC. Pruebas: el check-in del 2 de julio tiene `created_at`
+   2026-07-03 03:44:03; y las 87 tareas y 8 proyectos de las 22:05:08 del 19 de septiembre se
+   insertaron justo después de un respaldo cuyo nombre dice 22:04:25 y cuyo archivo es de las 17:03
+   locales. `local_date` sale de la fecha ya pasada a Bogotá. Ninguna marca cambia de día.
+2. **Check-ins:** migración `0015` con `daily_checkins` (`id`, `local_date` único, `energy` y `mood`
+   de 1 a 5, `note`, `created_at`), sin API ni interfaz. Es la excepción a «nada de andamiaje»: tiene
+   datos reales desde el primer día.
+3. **Misiones cobradas:** la v1 purga las viejas, así que los 3 reclamos se leen del respaldo
+   automático `grimoire-auto-20261020-024423.db`: `daily_habits_3` y `daily_task_2` del 2026-08-16, y
+   `weekly_habits_15` de la 2026-W33. Sus pagos en `xp_log` llevan
+   `mark_id` = `quest:<plantilla>:<periodo>` y `source_id` = la plantilla.
+4. **Diario:** las 4 entradas vacías no se migran. No pagaron XP.
+5. **Proyectos borrados:** se recrean Ondas y Fluidos, Astrofísica Extragaláctica y Álgebra Lineal 1
+   (Honores), en estado `closed`, desde `grimoire-fusion-20260810-210603.db`. Así 14 sesiones (11
+   completadas, 330 min) conservan su proyecto. **Reemplaza** la regla del ADR 0006 de pasarlas a
+   `NULL`. Si aparece otro proyecto colgante, el script se detiene.
+6. **Se migra a una D1 nueva, no se vacía la actual.** El `ROADMAP.md` decía vaciarla. Con una base
+   nueva y el cambio de `database_id` (runbook, sección B; ensayado en la 3.3), la base de hoy queda
+   intacta y volver atrás es un deploy. Hay que cambiar también la base que exporta la Action de
+   respaldo. La vieja se borra después, con el «sí» de Johan.
+7. **Vidas:** se copian las 0 vidas, con `settled_through` = `last_streak_eval` − 1 (2026-11-04),
+   porque en la v1 esa fecha significa «evaluado hasta ayer». Sin penalización: la v2 mira 14 días
+   atrás y la última marca es del 19 de septiembre.
+
+### Reglas del script que salieron de los datos
+
+- **Marcas ↔ XP:** las 70 casan por hábito y fecha, con 0,018 s de diferencia máxima. Tolerancia: 1 s,
+  el par más cercano. Quedan 12 entradas sin marca (6 positivas y 6 negativas, del 17 de junio), que
+  se copian sin `mark_id`.
+- **Tareas ↔ XP:** las 5 hechas casan una a una (0,006 s): `grant_id` de la tarea = `mark_id` del pago.
+  15 pagos son de tareas borradas: se copian con `source_id` en `NULL`.
+- **Diario ↔ XP:** por `source_id`; los 2 que no lo tienen, por `updated_at` o por la fecha de la
+  entrada, **solo entre las escritas**. Ojo: el pago del 5 de julio es de la entrada del 10 de febrero
+  (escrita ese día), no de la del 5 de julio, que está vacía.
+- **Pomodoro:** `mark_id` = id nuevo de la sesión, como lo escribe la v2.
+- **Check-in y día de libro:** `source_id` = la fecha local del pago.
+- **`rank`:** por columna, en el orden `position`, prioridad, vencimiento, id (`position` se repite en
+  17 grupos). Ninguna clave termina en `0`.
+- **Logros:** se espera que el backfill no desbloquee ninguno. Si alguno sale, se lista.
+- **Ids:** v7 con la fecha de creación de la fila y aleatorios derivados de tabla e id viejo, para que
+  repetir la corrida dé el mismo SQL.
+
+---
+
+## 4.1 — Migración `0015` y `scripts/migrate_v1.py`
+
+- `0015_daily_checkins.sql`.
+- El script (`python -I`) lee **copias**, abiertas en solo lectura: la base y los dos respaldos. Escribe
+  el SQL fuera del repo y se niega si la ruta está dentro. Se detiene ante cualquier caso que el plan
+  no cubra: moneda distinta de COP, FK rota desconocida, formato de fecha nuevo, valor fuera de rango.
+- Quita las semillas que reemplaza (categorías de hábitos, partidas y arca).
+- `scripts/test_migrate_v1.py` con una v1 **sintética** que tenga cada caso raro de arriba.
+
+Terminado: el test pasa y el SQL carga en SQLite sobre las migraciones, con `foreign_key_check` vacío.
+
+## 4.2 — Ensayo local y verificación
+
+- `scripts/verify_migration.py` compara la v1 con la v2 migrada: conteos por tabla (con las diferencias
+  de este plan, una por una), XP total y por fuente, marcas por hábito y día, minutos por proyecto,
+  saldo de cada arca, gasto e ingreso por mes, y lo ahorrado en cada reliquia.
+- Carga en una D1 local con `wrangler dev`: la API responde y las rachas y el nivel coinciden con la v1.
+- **Johan mira** Inicio, Hábitos, Tareas, Diario y Erario en local, en 393×852 y 1280×800.
+
+Terminado: cero diferencias sin explicar y el visto bueno de Johan.
+
+## 4.3 — Teléfono al día
+
+- ⛔ APK de release en el teléfono y smoke de Entrenamiento y Erario. Necesita el teléfono por USB.
+
+## 4.4 — Día del cambio ⛔
+
+Johan elige la fecha y no escribe en ninguna de las dos apps durante la ventana.
+
+1. **¿Hay algo real en la v2 de hoy?** Se listan los registros de producción que no son `Bench` ni de
+   prueba, y Johan dice qué se conserva. **Sin esa respuesta no se sigue.**
+2. Colas vacías en el teléfono, la tablet y el PC. Dump de producción por la Action.
+3. Cerrar la v1, copia final con `backup_v1.py` y otra corrida de los conteos: si algo cambió frente a
+   la tabla de arriba, se explica antes de seguir.
+4. D1 nueva, migraciones, import y `verify_migration.py` sobre su export. Son pocas filas, muy por
+   debajo de las 100 000 escrituras diarias; se revisa lo ya gastado ese día UTC.
+5. `database_id` nuevo, `wrangler deploy`, los tres tokens rotados y `GRIMOIRE_TOKEN` borrado. **La caché
+   de cada dispositivo es de la base vieja:** se comprueba que al entrar con el token nuevo se
+   reemplace.
+6. Action de respaldo apuntada a la base nueva y una ejecución en verde.
+7. La v1 queda en solo lectura y sin uso. Su tarea programada de respaldo se retira.
+
+Vuelta atrás: el `database_id` anterior y `wrangler deploy`. Los datos de la v1 no se tocan en ningún
+paso.
+
+Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
+
+## 4.5 — Después del cambio
+
+- CPU con `wrangler tail` y los datos reales, sobre todo `GET /habits` (llegó a 66 ms al abrir la app
+  en la 5.8.7), y errores 1102 durante el primer mes.
+- A los 30 días, con el «sí» de Johan, borrar la base vieja.
+
+## Hallazgos
+

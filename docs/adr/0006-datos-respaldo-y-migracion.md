@@ -43,7 +43,10 @@ llave propia. La v1 tiene meses de datos en `%APPDATA%\Grimoire\grimoire.db`.
 - `scripts/migrate_v1.py` (Python, `-I`): lee una **copia** de `grimoire.db`, genera SQL
   para D1. Asigna UUID a cada fila, guarda un mapa id-viejo → UUID para mantener las
   relaciones, convierte las fechas naive (hora de Bogotá) a UTC y rellena `local_date`
-  con la fecha local original (ADR 0004). El XP histórico se copia, no se recalcula.
+  con la fecha local original (ADR 0004). **Corregido el 2026-12-23** (`docs/tasks/fase-4.md`,
+  decisión 1): las fechas sin microsegundos ya están en UTC y no se corren; vale para todas las
+  reglas de abajo que dicen «naive (hora de Bogotá)».
+  El XP histórico se copia, no se recalcula.
 - **Backfill de logros:** se copian los desbloqueados en la v1 con su `unlocked_at`
   original, y se desbloquean solo los de racha que falten según la racha actual de cada
   hábito activo; ninguno se vuelve a bloquear ni cambia de fecha. En la
@@ -61,8 +64,8 @@ llave propia. La v1 tiene meses de datos en `%APPDATA%\Grimoire\grimoire.db`.
   en `America/Bogota`.
 - **Sesiones de pomodoro:** `started_at` y `finished_at` naive (hora de Bogotá) pasan a UTC, y
   `local_date` sale de `finished_at` antes de convertir. Una sesión con `finished_at` nulo se
-  decide al ver los datos reales. `task_id` o `project_id` colgantes pasan a `NULL`, y sus horas
-  dejan de contar para el proyecto borrado, que la v1 ya no muestra. El XP histórico se copia, y
+  decide al ver los datos reales. ~~`task_id` o `project_id` colgantes pasan a `NULL`~~: los tres
+  proyectos borrados se recrean cerrados y conservan sus horas (2026-12-23, `fase-4.md`, decisión 5). El XP histórico se copia, y
   lo migrado no necesita `mark_id`, porque las sesiones no se deshacen.
 - **Entradas del diario** (`docs/tasks/fase-2-diario.md`): `entry_date` pasa a `local_date` y
   `updated_at` naive (hora de Bogotá) a UTC. Cada entrada recibe un `save_id` nuevo, que es la base
