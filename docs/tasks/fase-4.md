@@ -125,9 +125,11 @@ Johan elige la fecha y no escribe en ninguna de las dos apps durante la ventana.
    la tabla de arriba, se explica antes de seguir.
 4. D1 nueva, migraciones, import y `verify_migration.py` sobre su export. Son pocas filas, muy por
    debajo de las 100 000 escrituras diarias; se revisa lo ya gastado ese día UTC.
-5. `database_id` nuevo, `wrangler deploy`, los tres tokens rotados y `GRIMOIRE_TOKEN` borrado. **La caché
-   de cada dispositivo es de la base vieja:** se comprueba que al entrar con el token nuevo se
-   reemplace.
+5. **Primero los tokens:** los tres rotados y `GRIMOIRE_TOKEN` borrado; con los viejos ya no se puede
+   escribir. **Después** el `database_id` nuevo y `wrangler deploy`. Al revés, un dispositivo con el token
+   viejo podría escribir en la base nueva. Con el 401, `TokenGate` borra las lecturas guardadas de la base
+   vieja y pide el token; la cola se conserva, por eso tiene que estar vacía (paso 2). El token nuevo se
+   escribe en cada dispositivo solo al terminar el deploy. APK de la 4.3 en la tablet.
 6. Action de respaldo apuntada a la base nueva y una ejecución en verde.
 7. La v1 queda en solo lectura y sin uso. Su tarea programada de respaldo se retira.
 
@@ -184,5 +186,5 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
   suelta la promesa `finished` al cancelar una animación. Corregido en `Erario.test.tsx`.
 - **4.4, paso 1, adelanto** (2026-12-23). Lo que hay en producción, en solo lectura: 6 tareas, 1 proyecto, 1
   entrada de diario, 4 eventos, 9 sesiones de 1 minuto, 21 hábitos `Bench` o de prueba, 1 revisión y 1
-  reliquia, todos con nombre o contenido de prueba. La única duda es una medida de peso del 2026-12-22.
-  Falta que Johan confirme que nada se conserva.
+  reliquia, todos con nombre o contenido de prueba, y una medida de peso del 2026-12-22. **Johan confirmó que
+  también es de prueba: nada de producción pasa a la base nueva.** Fecha del cambio: 2026-12-24.
