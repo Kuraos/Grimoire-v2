@@ -144,3 +144,17 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
 
 ## Hallazgos
 
+- **4.1** (2026-12-23). `0015_daily_checkins.sql`, `scripts/migrate_v1.py` y su test (13 casos sobre
+  una v1 sintética). Sobre la copia real: 70 de 70 marcas y 5 de 5 tareas con su pago, 13 proyectos (3
+  recreados), 6 entradas de diario, 3 reclamos, 134 filas de `xp_log`, ningún logro por desbloquear y
+  llaves foráneas en orden. Dos corridas dan el mismo SQL (203 988 bytes).
+- **4.1, límites del script:** se detiene si alguna tabla que hoy está vacía en la v1 llega con filas
+  (sesiones de entrenamiento, eventos, revisiones, cierres), y si una racha *podría* alcanzar un logro:
+  la acota, no la calcula. Solo importa si la v1 se vuelve a usar antes del cambio.
+- **4.1, el respaldo diario falla si `main` va por delante de producción.** La Action clona `main` y
+  `verify_dump.py` exige su última migración: el del 2026-12-22 falló porque la `0012` y la `0013`
+  estaban en `main` sin aplicar. Regla: una migración se sube a `main` después de aplicarla en producción,
+  o el mismo día antes del respaldo. **Los commits de la 4.1 quedan sin push hasta que producción tenga
+  la `0015`.**
+- **4.1:** `test_sin_ultima_migracion_falla` suponía que la última migración no crea tablas; fallaba
+  desde la `0014`. Corregido.

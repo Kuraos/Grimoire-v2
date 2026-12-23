@@ -44,7 +44,8 @@ class VerifyDump(unittest.TestCase):
     def test_sin_ultima_migracion_falla(self):
         with tempfile.TemporaryDirectory() as d:
             errs = self.run_verify(dump(Path(d), skip_last=True))
-            self.assertEqual(errs, [f"d1_migrations no tiene {sorted(MIGRATIONS.glob('*.sql'))[-1].name}"])
+            # puede haber otra falla: si esa migración crea tablas, también faltan
+            self.assertIn(f"d1_migrations no tiene {sorted(MIGRATIONS.glob('*.sql'))[-1].name}", errs)
 
     def test_tabla_faltante_falla(self):
         with tempfile.TemporaryDirectory() as d:
