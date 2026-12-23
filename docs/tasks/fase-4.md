@@ -158,3 +158,16 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
   la `0015`.**
 - **4.1:** `test_sin_ultima_migracion_falla` suponía que la última migración no crea tablas; fallaba
   desde la `0014`. Corregido.
+- **4.1, producción** (2026-12-23, con el «sí» de Johan). Migración `0015` aplicada en la D1 de producción y
+  los commits de la 4.1 en `main` después, por la regla del respaldo.
+- **4.2** (2026-12-23). `scripts/verify_migration.py`: 28 comparaciones de tablas con SQL propio y, con
+  `--api`, 9 entre las respuestas de la v1 y las de la v2. Sobre la copia real, cargada en una D1 local
+  limpia: **sin diferencias**. Se probó con 9 daños a propósito (un día corrido, un pago suelto, cinco
+  horas de más, un peso de más…) y los detecta todos.
+- **4.2, dos diferencias esperadas entre las APIs**, escritas en el script: el cumplimiento no se compara
+  (la v2 mira 90 días, fila 10; hoy da 0 % en todos los hábitos porque las marcas son anteriores), y
+  «Buscador de designios» va en 3/10 donde la v1 dice 0, por los reclamos recuperados.
+- **4.2:** capturas de Inicio, Hábitos, Tareas, Diario y Erario en 393×852 y 1280×800, sin errores de red
+  ni de página. No van al repo: tienen datos reales. **Falta el visto bueno de Johan.**
+- **4.2:** `wrangler d1 export --local` no admite `--persist-to`. La D1 local se copia con la API de backup de
+  SQLite; el script acepta el `.sql` de un export remoto o un archivo SQLite.
