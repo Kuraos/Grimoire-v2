@@ -5,7 +5,7 @@ hasta ayer (2026-10-28, Bogotá), 95 % de cumplimiento, y racha intacta los
 últimos 400 días en dos hábitos (peor caso para recorrer la racha).
 
 Uso: python scripts/bench_seed.py seed.sql
-     npx wrangler d1 execute grimoire --remote --file seed.sql
+     npx wrangler d1 execute grimoire-bench --env bench --remote --file seed.sql
 """
 import os
 import random

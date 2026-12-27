@@ -2,8 +2,8 @@
 
 **Estado: plan aprobado por Johan (2026-12-23).**
 
-Depende de: la fase 3 (cumplida) y la fase 5 en los dos dispositivos. **Falta el teléfono**, que sigue
-en la 5.6.
+Depende de: la fase 3 y la fase 5 en los dos dispositivos, cumplidas. **Cambio hecho el 2026-12-27; queda
+la 4.5.**
 
 Objetivo: los datos reales de la v1 en producción, verificados contra la v1, y la v1 en solo lectura.
 Las reglas de conversión están en el ADR 0006; aquí va lo que salió de contar los datos reales y el
@@ -189,3 +189,23 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
   reliquia, todos con nombre o contenido de prueba, y una medida de peso del 2026-12-22. **Johan confirmó que
   también es de prueba: nada de producción pasa a la base nueva.** Fecha del cambio: 2026-12-27
   (estaba prevista para el 24 y no se hizo).
+- **4.4** (2026-12-27). Respaldos previos en verde: la v2 por la Action y la v1 en la Release `v1-2026-12-27`.
+  Copia final de la v1 con `integrity_check` = `ok` y los mismos conteos de la tabla de arriba.
+- **4.4, base nueva:** `grimoire-prod` (`ca927617-…`), 15 migraciones y un import de 779 consultas con 2 713 filas
+  escritas. Sobre su export, `verify_dump.py` pasa y `verify_migration.py` da 28 de 28 iguales. La comparación
+  con `--api` no se repitió: es la de la 4.2, con los mismos conteos.
+- **4.4, cambio:** los tres tokens rotados (Johan confirmó 401 con los viejos; `GRIMOIRE_TOKEN` ya no existía) y
+  después el deploy, versión `79a9855a`. `/health` 200 y `/user` sin token 401.
+- **4.4, dispositivos:** el teléfono ya tenía el APK de la 4.3; la tablet se actualizó con `install -r`. Johan
+  revisó las vistas en los tres y los dos títulos en el teléfono. Llegaron 15 marcas, de 15 hábitos distintos,
+  cada una con un solo pago, y `users.xp` = `SUM(xp_log.amount)`. **Que vinieran de los tres dispositivos y
+  que unas se hicieran en modo avión lo dice Johan:** la base no guarda el origen.
+- **4.4, al abrir la app** `settled_through` pasó del 2026-11-04 al 2026-12-24, sin penalización, como
+  preveía la decisión 7.
+- **4.4, respaldo:** la Action apunta a `grimoire-prod` y pasó en verde. La Release mensual no se ha
+  probado con el nombre nuevo: la primera es la del 2027-01-01. La tarea «Grimoire respaldo v1» quedó
+  deshabilitada, sin borrar.
+- **4.4, el nombre de la base estaba en más sitios:** `wrangler d1 … grimoire --local` falla con el `wrangler.toml`
+  nuevo. `AGENTS.md`, los seeds y `replay_golden.py` usan ahora el binding `DB`, y `bench_seed.py` apunta a bench.
+  La D1 local va por `database_id`: la de desarrollo empieza vacía y hay que aplicarle las migraciones.
+- **4.4, vuelta atrás:** desde la primera marca, volver a la base vieja (`7295c42d-…`, intacta) pierde lo escrito.

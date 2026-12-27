@@ -95,7 +95,7 @@ class Replay:
 
     def sql(self, sql):
         subprocess.run(
-            f'npx wrangler d1 execute grimoire --local --persist-to "{self.persist}" --command "{sql}"',
+            f'npx wrangler d1 execute DB --local --persist-to "{self.persist}" --command "{sql}"',
             cwd=WORKER, shell=True, check=True, capture_output=True,
         )
 

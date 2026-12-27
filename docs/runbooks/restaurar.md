@@ -7,7 +7,7 @@ desde `api/crates/worker/`, con `npx --yes wrangler@4.156.0` (abajo, `wrangler`)
 
 | Situación | Camino |
 |---|---|
-| La base `grimoire` existe y el daño tiene **menos de 7 días** (plan gratis; la ayuda de wrangler dice 30, que es del plan pago) | **Time travel**, en el sitio. Sección A. |
+| La base `grimoire-prod` existe y el daño tiene **menos de 7 días** (plan gratis; la ayuda de wrangler dice 30, que es del plan pago) | **Time travel**, en el sitio. Sección A. |
 | La base se borró, la cuenta se perdió, o el daño tiene más de 7 días | **Dump** del repo privado. Sección B. |
 
 Antes de cualquiera de los dos: **ningún dispositivo escribe** hasta terminar. Lo que esté en la
@@ -16,8 +16,8 @@ cola de un dispositivo se reenvía después; las escrituras son idempotentes por
 ## A. Time travel
 
 ```bash
-wrangler d1 time-travel info grimoire --timestamp=2026-11-16T19:00:00Z   # el bookmark de ese instante
-wrangler d1 time-travel restore grimoire --timestamp=2026-11-16T19:00:00Z
+wrangler d1 time-travel info grimoire-prod --timestamp=2026-11-16T19:00:00Z   # el bookmark de ese instante
+wrangler d1 time-travel restore grimoire-prod --timestamp=2026-11-16T19:00:00Z
 ```
 
 El restore reemplaza la base viva y devuelve un bookmark del estado anterior: anotarlo, sirve para
@@ -26,7 +26,7 @@ Después, la sección C.
 
 ## B. Desde un dump
 
-1. **Elegir el dump.** Diario: artefacto `grimoire-AAAA-MM-DD` de `Kuraos/grimoire-backups`
+1. **Elegir el dump.** Diario: artefacto `grimoire-prod-AAAA-MM-DD` de `Kuraos/grimoire-backups`
    (30 días). Mensual: Release `mensual-AAAA-MM`. Si la base vive, uno nuevo:
    `gh workflow run respaldo.yml -R Kuraos/grimoire-backups` y `gh run watch <id> --exit-status`.
 2. **Descargar y descifrar** con una copia externa de la llave `age`, en un temporal:
@@ -48,7 +48,9 @@ Después, la sección C.
 4. **Apuntar producción a la base nueva.** En `wrangler.toml`, el bloque `[[d1_databases]]` de
    arriba (no el de `env.bench`): `database_name` y `database_id` de la nueva. Luego
    `npm run build` en `app/` (el deploy sube `app/dist`) y `wrangler deploy`. Los secretos de los
-   tokens son del worker, no de la base: no cambian. Commit del `wrangler.toml`.
+   tokens son del worker, no de la base: no cambian. Commit y push del `wrangler.toml`,
+   y el nombre nuevo en los tres sitios de `respaldo.yml` (repo privado) y `scripts/grimoire-backups.yml`:
+   el `default`, el valor de `DB` y la condición de la Release mensual.
 5. **Probar antes con bench (opcional, es lo que hizo el ensayo):** cambiar el bloque de `env.bench`
    en vez del de producción, `echo -n <token> | wrangler secret put GRIMOIRE_TOKEN_PC --env bench`,
    `wrangler deploy --env bench`, y comparar (sección C). Al terminar, revertir `wrangler.toml`,

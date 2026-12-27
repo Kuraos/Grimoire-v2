@@ -110,7 +110,7 @@ cargo test -p grimoire-worker   # SQL de escrituras concurrentes contra SQLite (
 # el worker compila a wasm (target wasm32-unknown-unknown ya instalado)
 cd crates/worker && npx wrangler dev        # API y web local con D1 local en http://localhost:8787
                                             # (sirve app/dist: antes, `npm run build` en app/)
-npx wrangler d1 migrations apply grimoire --local
+npx wrangler d1 migrations apply DB --local
 ```
 
 `app/` (cuando exista): `npm run typecheck && npm test && npm run build`.

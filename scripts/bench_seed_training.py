@@ -9,13 +9,13 @@ Solo en la D1 local: el límite de 100 000 filas escritas al día es de la cuent
 producción.
 
 Uso: python -I scripts/bench_seed_training.py seed_training.sql
-     npx wrangler d1 execute grimoire --local --file seed_training.sql
+     npx wrangler d1 execute DB --local --file seed_training.sql
 Limpiar (las series se van con su sesión), una sentencia por comando:
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM training_sessions WHERE name LIKE 'Bench %'"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM strength_goals WHERE exercise_id IN (SELECT id FROM exercises WHERE name LIKE 'Bench %')"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM exercises WHERE name LIKE 'Bench %' AND progresses_from_id IS NOT NULL"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM exercises WHERE name LIKE 'Bench %'"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM body_metrics WHERE note = 'bench'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM training_sessions WHERE name LIKE 'Bench %'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM strength_goals WHERE exercise_id IN (SELECT id FROM exercises WHERE name LIKE 'Bench %')"
+     npx wrangler d1 execute DB --local --command "DELETE FROM exercises WHERE name LIKE 'Bench %' AND progresses_from_id IS NOT NULL"
+     npx wrangler d1 execute DB --local --command "DELETE FROM exercises WHERE name LIKE 'Bench %'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM body_metrics WHERE note = 'bench'"
 """
 import os
 import random

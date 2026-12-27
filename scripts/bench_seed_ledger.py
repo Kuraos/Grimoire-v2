@@ -11,8 +11,8 @@ Solo en local, y en una base aparte: son ~35 000 filas escritas con sus índices
 al día es de la cuenta y bloquea producción, y los cercos y cierres se mezclarían con los propios.
 
 Uso: python -I scripts/bench_seed_ledger.py seed_ledger.sql
-     npx wrangler d1 migrations apply grimoire --local --persist-to <carpeta>
-     npx wrangler d1 execute grimoire --local --persist-to <carpeta> --file seed_ledger.sql
+     npx wrangler d1 migrations apply DB --local --persist-to <carpeta>
+     npx wrangler d1 execute DB --local --persist-to <carpeta> --file seed_ledger.sql
      npx wrangler dev --persist-to <carpeta>
 """
 import os

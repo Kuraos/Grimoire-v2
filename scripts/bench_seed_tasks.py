@@ -7,10 +7,10 @@
 Títulos `Bench tarea …` y proyectos `Bench proyecto …`. Nada otorga XP: solo se mide la lectura.
 
 Uso: python scripts/bench_seed_tasks.py <realista|pesado> seed_tasks.sql
-     npx wrangler d1 execute grimoire --local --file seed_tasks.sql
+     npx wrangler d1 execute DB --local --file seed_tasks.sql
 Limpiar, una sentencia por comando (las dos juntas fallaron en remoto con `incomplete input`):
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM tasks WHERE title LIKE 'Bench tarea %'"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM projects WHERE name LIKE 'Bench proyecto %'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM tasks WHERE title LIKE 'Bench tarea %'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM projects WHERE name LIKE 'Bench proyecto %'"
 """
 import os
 import random

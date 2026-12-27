@@ -21,7 +21,11 @@ La fase 3 puede ir en paralelo con la 2, pero **la 4 no empieza sin la 3**. Desd
 5 va antes que la 4 (decisión de Johan): cada módulo crea sus tablas, así que la migración tiene
 destino para todos los datos de la v1.
 
-Pasos del día de la migración (fase 4; el plan completo está en `docs/tasks/fase-4.md`):
+**Cambio hecho el 2026-12-27:** producción lee `grimoire-prod`, con los datos reales de la v1. Queda la 4.5:
+CPU con datos reales, errores 1102 durante el primer mes y, desde el 2027-01-26 y con el «sí» de Johan,
+borrar la base vieja.
+
+Pasos del día de la migración, ya cumplidos (fase 4; el plan completo está en `docs/tasks/fase-4.md`):
 
 - **Colas vacías en el teléfono, la tablet y el PC** antes de tocar la base: una escritura de
   antes de vaciarla no puede llegar a la base nueva.
@@ -58,7 +62,7 @@ punta (dominio, API, UI adaptada) antes de abrir el siguiente.
 Orden, de los chicos a los grandes: ~~Logros~~ (5.1, 2026-11-16) → ~~Estadísticas~~ (5.2, 2026-11-16) → ~~Ajustes~~ (5.3, 2026-12-15) →
 ~~Revisión semanal~~ (5.4, 2026-12-15) → ~~Misiones~~ (5.5, 2026-12-15) → ~~Calendario~~ (5.6, 2026-12-16) → ~~Entrenamiento~~ (5.7, 2026-12-22) → ~~Erario~~ (5.8, 2026-12-22).
 
-**Fase 5 completa en la tablet.** Falta poner al día el teléfono (sigue en la 5.6). Lo siguiente es la fase 4.
+**Fase 5 completa** en la tablet y en el teléfono.
 
 Sin orden decidido, después: check-ins, etiquetas, widgets en Kotlin, temporizador de Pomodoro a
 pantalla completa. Lo que no se porte antes del cambio se migra igual (ADR 0006): se migra todo,

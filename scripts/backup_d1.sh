@@ -2,7 +2,7 @@
 # Respaldo de D1: export → verificación (decisión C) → cifrado con age. fase-3-respaldo.md, 3.2.
 #
 # Uso: AGE_RECIPIENT=age1… scripts/backup_d1.sh <salida.sql.age> <argumentos de `wrangler d1 export`>
-#   p. ej.  scripts/backup_d1.sh grimoire.sql.age grimoire --remote
+#   p. ej.  scripts/backup_d1.sh grimoire.sql.age grimoire-prod --remote
 #           scripts/backup_d1.sh bench.sql.age grimoire-bench --env bench --remote
 #
 # El texto plano solo existe en un temporal que se borra al salir. Al log van conteos, nunca filas,

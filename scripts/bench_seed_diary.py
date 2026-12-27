@@ -5,9 +5,9 @@
 otorga XP: solo se mide la lectura.
 
 Uso: python scripts/bench_seed_diary.py seed_diary.sql
-     npx wrangler d1 execute grimoire --local --file seed_diary.sql
+     npx wrangler d1 execute DB --local --file seed_diary.sql
 Limpiar:
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM diary_entries WHERE id LIKE 'b%'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM diary_entries WHERE id LIKE 'b%'"
 """
 import os
 import random

@@ -5,10 +5,10 @@ decisión 5). Sin datos reales.
 de las sesiones con proyecto. Nada otorga XP: solo se mide la lectura.
 
 Uso: python scripts/bench_seed_pomodoro.py seed_pomodoro.sql
-     npx wrangler d1 execute grimoire --local --file seed_pomodoro.sql
+     npx wrangler d1 execute DB --local --file seed_pomodoro.sql
 Limpiar, una sentencia por comando:
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM pomodoro_sessions WHERE id LIKE 'b%'"
-     npx wrangler d1 execute grimoire --local --command "DELETE FROM projects WHERE name LIKE 'Bench proyecto %'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM pomodoro_sessions WHERE id LIKE 'b%'"
+     npx wrangler d1 execute DB --local --command "DELETE FROM projects WHERE name LIKE 'Bench proyecto %'"
 """
 import os
 import random
