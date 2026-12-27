@@ -27,8 +27,8 @@ not_found_handling = "single-page-application"
 # database_id no es una credencial: sin un token de API de la cuenta no da acceso.
 [[d1_databases]]
 binding = "DB"
-database_name = "grimoire"
-database_id = "7295c42d-71fa-4b6c-a25a-906119dca367"
+database_name = "grimoire-prod"
+database_id = "ca927617-b6a3-4942-aa42-9d0f78de20ed"
 migrations_dir = "../../migrations"
 
 # Entorno de medición (fase-2-transversal.md, 2.5.4): mismo código y runtime, su propio worker y su
