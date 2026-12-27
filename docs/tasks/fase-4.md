@@ -187,4 +187,5 @@ Terminado: los tres dispositivos leen y escriben sobre los datos migrados.
 - **4.4, paso 1, adelanto** (2026-12-23). Lo que hay en producción, en solo lectura: 6 tareas, 1 proyecto, 1
   entrada de diario, 4 eventos, 9 sesiones de 1 minuto, 21 hábitos `Bench` o de prueba, 1 revisión y 1
   reliquia, todos con nombre o contenido de prueba, y una medida de peso del 2026-12-22. **Johan confirmó que
-  también es de prueba: nada de producción pasa a la base nueva.** Fecha del cambio: 2026-12-24.
+  también es de prueba: nada de producción pasa a la base nueva.** Fecha del cambio: 2026-12-27
+  (estaba prevista para el 24 y no se hizo).
